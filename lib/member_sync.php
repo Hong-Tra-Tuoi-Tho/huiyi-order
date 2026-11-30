@@ -130,7 +130,7 @@ function hym_source_date(mixed $value,string $timezone): string {
     if(!is_string($value)||!preg_match('/^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:?\d{2})?)?$/D',$value))hym_fail('member_sync_failed');
     try{$date=new DateTimeImmutable($value,new DateTimeZone($timezone));$errors=DateTimeImmutable::getLastErrors();
         if($errors!==false&&($errors['warning_count']||$errors['error_count']))hym_fail('member_sync_failed');
-        return $date->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        return $date->setTimezone(new DateTimeZone('Asia/Ho_Chi_Minh'))->format('Y-m-d H:i:s');
     }catch(Throwable $e){hym_fail('member_sync_failed');}
 }
 function hym_parse_transaction(array $row,array $config): array {
@@ -249,11 +249,11 @@ function hym_sync_member(int $id,bool $force=false): array {
     if((int)$get->fetchColumn()!==1)return array_replace(hym_sync_state($id),['status'=>'busy','message_key'=>'member_sync_busy']);
     try{
         $state=hym_sync_state_row($id);$fingerprint=hym_config_fingerprint($config);$now=time();
-        $attempt=$state['last_attempt_at']?strtotime($state['last_attempt_at'].' UTC'):0;
-        $success=$state['last_success_at']?strtotime($state['last_success_at'].' UTC'):0;
+        $attempt=$state['last_attempt_at']?strtotime($state['last_attempt_at']):0;
+        $success=$state['last_success_at']?strtotime($state['last_success_at']):0;
         if($attempt&&$now-$attempt<60)return $force?array_replace(hym_state_safe($state),['status'=>'limited','message_key'=>'member_sync_limited']):hym_state_safe($state);
         if(!$force&&$success&&$now-$success<300&&$state['status']==='synced'&&$state['config_fingerprint']===$fingerprint)return array_replace(hym_state_safe($state),['message_key'=>'member_sync_cached']);
-        $stamp=gmdate('Y-m-d H:i:s');
+        $stamp=date('Y-m-d H:i:s');
         $mark=$pdo->prepare("INSERT INTO member_sync_states(member_id,last_attempt_at) VALUES(?,?) ON DUPLICATE KEY UPDATE last_attempt_at=VALUES(last_attempt_at)");$mark->execute([$id,$stamp]);
         try{
             $deadline=microtime(true)+45;

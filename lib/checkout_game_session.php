@@ -67,7 +67,7 @@ function hcgs_list(?string $json): array
 }
 
 /** A session lives HCGS_TTL seconds from opening or from its last finished play; reloads never extend it. */
-const HCGS_EXPIRED_SQL = 'COALESCE(clock_at,created_at)<=UTC_TIMESTAMP()-INTERVAL ' . HCGS_TTL . ' SECOND';
+const HCGS_EXPIRED_SQL = 'COALESCE(clock_at,created_at)<=NOW()-INTERVAL ' . HCGS_TTL . ' SECOND';
 
 /** The customer's ordinary cart (and its coupon) is emptied when the Mini Game time runs out. */
 function hcgs_clear_cart(): void
@@ -82,7 +82,7 @@ function hcgs_current(bool $touch = false): ?array
 {
     $id = hcgs_session_id();
     if ($id === '') return null;
-    $st = db()->prepare('SELECT *,(' . HCGS_EXPIRED_SQL . ') AS expired,TIMESTAMPDIFF(SECOND,UTC_TIMESTAMP(),COALESCE(clock_at,created_at)+INTERVAL ' . HCGS_TTL . ' SECOND) AS remaining FROM checkout_game_sessions WHERE id=?');
+    $st = db()->prepare('SELECT *,(' . HCGS_EXPIRED_SQL . ') AS expired,TIMESTAMPDIFF(SECOND,NOW(),COALESCE(clock_at,created_at)+INTERVAL ' . HCGS_TTL . ' SECOND) AS remaining FROM checkout_game_sessions WHERE id=?');
     $st->execute([$id]);
     $row = $st->fetch();
     unset($_SESSION[HCGS_KEY]);
@@ -108,7 +108,7 @@ function hcgs_current(bool $touch = false): ?array
         return null;
     }
     $_SESSION[HCGS_KEY] = $id;
-    if ($touch) db()->prepare("UPDATE checkout_game_sessions SET last_seen_at=UTC_TIMESTAMP() WHERE id=? AND status='open'")->execute([$id]);
+    if ($touch) db()->prepare("UPDATE checkout_game_sessions SET last_seen_at=NOW() WHERE id=? AND status='open'")->execute([$id]);
     return $row;
 }
 /** The group room an open session belongs to; '' for the ordinary cart. */
@@ -191,7 +191,7 @@ function hcgs_open(int $drinkQty, int $chances, string $groupId = ''): ?array
     $pdo->beginTransaction();
     try {
         $pdo->prepare('INSERT INTO game_wallets(wallet_token,available_chances,total_earned,total_played) VALUES(?,?,?,0) ON DUPLICATE KEY UPDATE available_chances=available_chances+VALUES(available_chances),total_earned=total_earned+VALUES(total_earned)')->execute([$token, $chances, $chances]);
-        $pdo->prepare("INSERT INTO checkout_game_sessions(id,wallet_token,drink_qty,granted_chances,coupon_codes,play_ids,status,group_public_id,created_at,last_seen_at) VALUES(?,?,?,?,'[]','[]','open',?,UTC_TIMESTAMP(),UTC_TIMESTAMP())")->execute([$id, $token, $drinkQty, $chances, $groupId !== '' ? $groupId : null]);
+        $pdo->prepare("INSERT INTO checkout_game_sessions(id,wallet_token,drink_qty,granted_chances,coupon_codes,play_ids,status,group_public_id,created_at,last_seen_at) VALUES(?,?,?,?,'[]','[]','open',?,NOW(),NOW())")->execute([$id, $token, $drinkQty, $chances, $groupId !== '' ? $groupId : null]);
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
@@ -220,7 +220,7 @@ function hcgs_record_play_locked(string $token, string $couponCode): void
     if ($couponCode !== '') $codes[] = $couponCode;
     $plays = hcgs_list($row['play_ids']);
     $plays[] = (int)$st->fetchColumn();
-    $pdo->prepare('UPDATE checkout_game_sessions SET played_chances=played_chances+1,coupon_codes=?,play_ids=?,clock_at=UTC_TIMESTAMP() WHERE id=?')
+    $pdo->prepare('UPDATE checkout_game_sessions SET played_chances=played_chances+1,coupon_codes=?,play_ids=?,clock_at=NOW() WHERE id=?')
         ->execute([json_encode($codes), json_encode($plays), $id]);
 }
 
@@ -322,7 +322,7 @@ function hcgs_session_coupons(array $row): array
     $codes = array_values(array_filter(hcgs_list($row['coupon_codes']), 'is_string'));
     if (!$codes) return [];
     $in = implode(',', array_fill(0, count($codes), '?'));
-    $st = db()->prepare("SELECT c.code,c.amount,d.reward_json FROM customer_coupons c JOIN game_coupon_details d ON d.coupon_id=c.id WHERE c.wallet_token=? AND c.code IN ($in) AND c.coupon_type='game_reward' AND c.used_order_id IS NULL AND d.expires_at>UTC_TIMESTAMP()");
+    $st = db()->prepare("SELECT c.code,c.amount,d.reward_json FROM customer_coupons c JOIN game_coupon_details d ON d.coupon_id=c.id WHERE c.wallet_token=? AND c.code IN ($in) AND c.coupon_type='game_reward' AND c.used_order_id IS NULL AND d.expires_at>NOW()");
     $st->execute(array_merge([$row['wallet_token']], $codes));
     $found = [];
     foreach ($st->fetchAll() as $r) {

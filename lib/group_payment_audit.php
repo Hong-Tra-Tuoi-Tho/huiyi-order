@@ -12,7 +12,7 @@ function hyg_payment_audit_schema(): void {
         foreach([['group_rooms','payment_expires_at','DATETIME NULL'],['group_members','payment_received_amount','DECIMAL(12,2) NOT NULL DEFAULT 0'],['group_members','payment_refunded_amount','DECIMAL(12,2) NOT NULL DEFAULT 0']] as [$table,$column,$definition])if(!column_exists($table,$column))$pdo->exec("ALTER TABLE `$table` ADD COLUMN `$column` $definition");
         $pdo->beginTransaction();
         try{
-            $pdo->exec("UPDATE group_rooms SET payment_expires_at=GREATEST(expires_at,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 24 HOUR)) WHERE status='locked' AND payment_expires_at IS NULL");
+            $pdo->exec("UPDATE group_rooms SET payment_expires_at=GREATEST(expires_at,DATE_ADD(NOW(),INTERVAL 24 HOUR)) WHERE status='locked' AND payment_expires_at IS NULL");
             foreach(hyg_all('SELECT * FROM group_rooms ORDER BY id FOR UPDATE') as $room){
                 $members=hyg_all('SELECT * FROM group_members WHERE room_id=? ORDER BY id',[$room['id']]);
                 $hostId=0;foreach($members as $member)if(hash_equals((string)$room['owner_hash'],(string)$member['device_hash'])){$hostId=(int)$member['id'];break;}
@@ -47,7 +47,7 @@ function hyg_payment_event(array $room,?array $member,int $actor,string $type,fl
     $settlement=json_decode((string)($room['settlement_json']??''),true);
     $snapshot=['before'=>$before===null?null:array_intersect_key($before,array_flip($allowed)),'after'=>$after===null?null:array_intersect_key($after,array_flip($allowed)),
         'collection_mode'=>$room['collection_mode']??$settlement['payment']['collection_mode']??'store','due_context'=>$settlement['payment']['members'][$id??0]['due']??null];
-    hyg_exec('INSERT INTO group_payment_events(room_id,member_id,actor_member_id,event_type,amount,reason,reference,member_name,quote_signature,room_revision,snapshot_json,seed_key,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP())',[
+    hyg_exec('INSERT INTO group_payment_events(room_id,member_id,actor_member_id,event_type,amount,reason,reference,member_name,quote_signature,room_revision,snapshot_json,seed_key,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,NOW())',[
         $room['id'],$id,$actor?:null,$type,round($amount,2),$reason,$id?hyg_payment_reference($room,$id):'HYG-'.strtoupper($room['public_id']),$member['nickname']??'',
         $room['lock_signature']??null,$room['revision'],json_encode($snapshot,JSON_UNESCAPED_UNICODE|JSON_PRESERVE_ZERO_FRACTION|JSON_THROW_ON_ERROR),$seed]);
 }
@@ -71,12 +71,12 @@ function hyg_payment_control(array $room,array $actor,string $action,array $data
     $net=hyg_member_ledger_amounts($target)['net_received'];$amount=0.0;
     if($action==='payment_reject'){
         if($person['status']!=='requested'||($target['payment_status']!=='requested'&&$net>0))hyg_fail('payment_reject_received');
-        hyg_exec("UPDATE group_members SET payment_status='rejected',payment_invalidation_reason='rejected',payment_invalidated_at=UTC_TIMESTAMP() WHERE id=?",[$target['id']]);
+        hyg_exec("UPDATE group_members SET payment_status='rejected',payment_invalidation_reason='rejected',payment_invalidated_at=NOW() WHERE id=?",[$target['id']]);
     }elseif($action==='payment_refund'){
         if(($data['refund_completed']??'')!=='1')hyg_fail('payment_refund_ack_required');
         $amount=hyg_payment_input_amount($data['amount']??null);if($amount<=0||$amount>$net)hyg_fail('payment_refund_invalid');
         if($target['payment_status']==='requested'&&!$person['amount_changed']&&(float)($person['requested_amount']??0)>0)hyg_fail('payment_refund_pending_report');
-        hyg_exec("UPDATE group_members SET payment_status='refunded',payment_refunded_amount=payment_refunded_amount+?,payment_invalidated_at=UTC_TIMESTAMP(),payment_invalidation_reason='refunded' WHERE id=?",[$amount,$target['id']]);
+        hyg_exec("UPDATE group_members SET payment_status='refunded',payment_refunded_amount=payment_refunded_amount+?,payment_invalidated_at=NOW(),payment_invalidation_reason='refunded' WHERE id=?",[$amount,$target['id']]);
         // Returning only an overpayment restores a previous matching confirmation without collecting again.
         if((float)$person['due']>0&&hyg_money($net-$amount)===hyg_money((float)$person['due'])&&!empty($target['payment_confirmed_at'])&&(int)$target['payment_confirmed_by_member_id']===(int)$quote['payment']['host_member_id'])
             hyg_exec("UPDATE group_members SET payment_status='paid',payment_confirmed_amount=? WHERE id=?",[$person['due'],$target['id']]);
@@ -88,10 +88,10 @@ function hyg_payment_control(array $room,array $actor,string $action,array $data
         if(empty($target['payment_confirmed_at']))hyg_fail('payment_correction_invalid');
         if($correctionTarget==='received'){
             if($corrected<$refunded||$corrected>=$received)hyg_fail('payment_correction_invalid');$amount=$corrected-$received;
-            hyg_exec("UPDATE group_members SET payment_status='rejected',payment_received_amount=?,payment_invalidated_at=UTC_TIMESTAMP(),payment_invalidation_reason='corrected' WHERE id=?",[$corrected,$target['id']]);
+            hyg_exec("UPDATE group_members SET payment_status='rejected',payment_received_amount=?,payment_invalidated_at=NOW(),payment_invalidation_reason='corrected' WHERE id=?",[$corrected,$target['id']]);
         }else{
             if($corrected>$received||$corrected>=$refunded)hyg_fail('payment_refund_correction_invalid');$amount=$corrected-$refunded;
-            hyg_exec("UPDATE group_members SET payment_status='rejected',payment_refunded_amount=?,payment_invalidated_at=UTC_TIMESTAMP(),payment_invalidation_reason='refund_corrected' WHERE id=?",[$corrected,$target['id']]);
+            hyg_exec("UPDATE group_members SET payment_status='rejected',payment_refunded_amount=?,payment_invalidated_at=NOW(),payment_invalidation_reason='refund_corrected' WHERE id=?",[$corrected,$target['id']]);
             if((float)$person['due']>0&&hyg_money($received-$corrected)===hyg_money((float)$person['due'])&&(int)$target['payment_confirmed_by_member_id']===(int)$quote['payment']['host_member_id'])
                 hyg_exec("UPDATE group_members SET payment_status='paid',payment_confirmed_amount=? WHERE id=?",[$person['due'],$target['id']]);
         }

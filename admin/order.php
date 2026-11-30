@@ -23,6 +23,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (in_array($action, ['payment_receive', 'payment_correct', 'payment_reject', 'payment_refund'], true)) {
       htp_staff_action($id, $action, $_POST, (int)$_SESSION['admin_id']);
       $msg = pwf('action_saved');
+    } elseif ($action === 'voucher_handover') {
+      // VOUCHER-TEMP: nhân viên xác nhận đã phát quà nhận tại quán của mã giảm giá.
+      voucher_handover_grant($id, (int)($_POST['grant_id'] ?? 0), (int)$_SESSION['admin_id']);
+      $msg = 'Đã xác nhận phát quà.';
     } elseif ($action === 'resend_email') {
       $detail = '';
       if (send_order_notification_by_id($id, $detail)) $msg = t('order_email_resent');
@@ -162,6 +166,8 @@ if ($groupPayment): ?><section class="panel"><?= hyg_render_payment_overview($gr
       </tbody>
     </table>
   </div>
+  <?php /* VOUCHER-TEMP: quà nhận tại quán / voucher đã tặng từ mã giảm giá */ ?>
+  <?= function_exists('voucher_order_rewards_html') ? voucher_order_rewards_html((int)$o['id'], true) : '' ?>
   <div class="order-total-breakdown">
     <?php if (!empty($o['coupon_code'])): ?><div><span><?= e(t('coupon')) ?> · <?= e($o['coupon_code']) ?></span><strong><?= e(t('applied')) ?></strong></div><?php endif; ?>
     <?php if (isset($o['subtotal_amount']) && (float)$o['subtotal_amount'] > 0): ?><div><span><?= e(t('subtotal')) ?></span><strong><?= e(currency()) ?><?= money($o['subtotal_amount']) ?></strong></div><?php endif; ?>

@@ -92,7 +92,7 @@ function hds_distance_km(float $lat1,float $lng1,float $lat2,float $lng2): float
     return 6371.0088*2*asin(sqrt(max(0.0,min(1.0,$a))));
 }
 function hds_store_dto(array $row): array {
-    $expired=($row['coord_source']??'manual')==='google'&&(!isset($row['expires_at'])||strtotime($row['expires_at'].' UTC')<=time());
+    $expired=($row['coord_source']??'manual')==='google'&&(!isset($row['expires_at'])||strtotime($row['expires_at'])<=time());
     $dto=['id'=>(int)$row['id'],'name'=>(string)$row['name'],'address'=>(string)$row['address'],'phone'=>(string)$row['phone'],
         'map_url'=>(string)$row['map_url'],'lat'=>$expired||$row['lat']===null?null:(float)$row['lat'],'lng'=>$expired||$row['lng']===null?null:(float)$row['lng'],
         'enabled'=>(bool)$row['enabled'],'revision'=>(int)$row['revision'],'coord_source'=>$row['coord_source']??'manual',
@@ -103,7 +103,7 @@ function hds_purge_store_expired(): void {
     // Do not acquire unrelated store write locks while an order/store mutation is active.
     // DTO filtering below still hides expired coordinates inside that transaction.
     if(db()->inTransaction())return;
-    hds_exec("UPDATE dispatch_stores SET lat=NULL,lng=NULL WHERE coord_source='google' AND (expires_at IS NULL OR expires_at<=UTC_TIMESTAMP()) AND (lat IS NOT NULL OR lng IS NOT NULL)");
+    hds_exec("UPDATE dispatch_stores SET lat=NULL,lng=NULL WHERE coord_source='google' AND (expires_at IS NULL OR expires_at<=NOW()) AND (lat IS NOT NULL OR lng IS NOT NULL)");
 }
 function hds_stores(bool $activeOnly=false): array {
     hds_purge_store_expired();
@@ -142,8 +142,8 @@ function hds_store_save(array $input,?int $adminId=null): array {
     try{
         if($id>0){$row=hds_one('SELECT * FROM dispatch_stores WHERE id=? FOR UPDATE',[$id]);if(!$row)hds_fail('dispatch_invalid_store');if((int)$row['revision']!==(int)$revision)hds_fail('dispatch_changed');
             $source=hds_store_coordinate_provenance($input,$coords,$address,$row);
-            hds_exec('UPDATE dispatch_stores SET name=?,address=?,phone=?,map_url=?,lat=?,lng=?,coord_source=?,geocoded_at=?,expires_at=?,enabled=?,revision=revision+1,updated_at=UTC_TIMESTAMP(),updated_by_admin_id=? WHERE id=?',[$name,$address,$phone,$url,$coords['lat']??null,$coords['lng']??null,$source['coord_source'],$source['geocoded_at'],$source['expires_at'],$enabled,$adminId,$id]);
-        }else{$source=hds_store_coordinate_provenance($input,$coords,$address,null);hds_exec('INSERT INTO dispatch_stores(name,address,phone,map_url,lat,lng,coord_source,geocoded_at,expires_at,enabled,created_at,updated_at,updated_by_admin_id) VALUES(?,?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP(),UTC_TIMESTAMP(),?)',[$name,$address,$phone,$url,$coords['lat']??null,$coords['lng']??null,$source['coord_source'],$source['geocoded_at'],$source['expires_at'],$enabled,$adminId]);$id=(int)$pdo->lastInsertId();}
+            hds_exec('UPDATE dispatch_stores SET name=?,address=?,phone=?,map_url=?,lat=?,lng=?,coord_source=?,geocoded_at=?,expires_at=?,enabled=?,revision=revision+1,updated_at=NOW(),updated_by_admin_id=? WHERE id=?',[$name,$address,$phone,$url,$coords['lat']??null,$coords['lng']??null,$source['coord_source'],$source['geocoded_at'],$source['expires_at'],$enabled,$adminId,$id]);
+        }else{$source=hds_store_coordinate_provenance($input,$coords,$address,null);hds_exec('INSERT INTO dispatch_stores(name,address,phone,map_url,lat,lng,coord_source,geocoded_at,expires_at,enabled,created_at,updated_at,updated_by_admin_id) VALUES(?,?,?,?,?,?,?,?,?,?,NOW(),NOW(),?)',[$name,$address,$phone,$url,$coords['lat']??null,$coords['lng']??null,$source['coord_source'],$source['geocoded_at'],$source['expires_at'],$enabled,$adminId]);$id=(int)$pdo->lastInsertId();}
         if(function_exists('htp_store_save'))htp_store_save((int)$id,$input,$adminId);
         $result=hds_store_get((int)$id);$pdo->commit();return $result;
     }catch(Throwable $error){if($pdo->inTransaction())$pdo->rollBack();throw $error;}
@@ -208,7 +208,7 @@ function hds_locate_store_address(string $address,int $adminId): array {
     hds_staff($adminId);if(db()->inTransaction())hds_fail('dispatch_inside_transaction');$address=hds_text($address,500);if($address==='')hds_fail('dispatch_invalid_store');$config=hds_private_config();
     if(!$config['enabled'])$result=['status'=>'disabled','lat'=>null,'lng'=>null];elseif($config['api_key']==='')$result=['status'=>'no_key','lat'=>null,'lng'=>null];else $result=hds_geocode($address,$config);
     $result['message_key']='dispatch_'.$result['status'];if($result['status']==='ready'){
-        $result['coord_source']='google';$result['geocoded_at']=gmdate('Y-m-d H:i:s');$result['expires_at']=gmdate('Y-m-d H:i:s',time()+30*86400);$result['preview_token']=bin2hex(random_bytes(16));
+        $result['coord_source']='google';$result['geocoded_at']=date('Y-m-d H:i:s');$result['expires_at']=date('Y-m-d H:i:s',time()+30*86400);$result['preview_token']=bin2hex(random_bytes(16));
         $_SESSION['hds_store_geo_preview']=['token'=>$result['preview_token'],'admin_id'=>$adminId,'issued_at'=>time(),'address_hash'=>hash('sha256',$address),'lat'=>$result['lat'],'lng'=>$result['lng'],'geocoded_at'=>$result['geocoded_at'],'expires_at'=>$result['expires_at']];
     }return $result;
 }
@@ -219,23 +219,23 @@ function hds_nearest_store(float $lat,float $lng,array $stores): ?array {
     }return $best;
 }
 function hds_purge_expired(int $id): void {
-    hds_exec("UPDATE orders SET recommended_store_id=NULL,delivery_lat=NULL,delivery_lng=NULL,delivery_distance_km=NULL,delivery_geo_at=NULL,delivery_geo_expires_at=NULL,delivery_geo_status='expired' WHERE id=? AND ((delivery_geo_expires_at IS NOT NULL AND delivery_geo_expires_at<=UTC_TIMESTAMP()) OR (delivery_geo_expires_at IS NULL AND (delivery_lat IS NOT NULL OR delivery_lng IS NOT NULL)))",[$id]);
+    hds_exec("UPDATE orders SET recommended_store_id=NULL,delivery_lat=NULL,delivery_lng=NULL,delivery_distance_km=NULL,delivery_geo_at=NULL,delivery_geo_expires_at=NULL,delivery_geo_status='expired' WHERE id=? AND ((delivery_geo_expires_at IS NOT NULL AND delivery_geo_expires_at<=NOW()) OR (delivery_geo_expires_at IS NULL AND (delivery_lat IS NOT NULL OR delivery_lng IS NOT NULL)))",[$id]);
 }
 /** Daily retention maintenance, independent of which orders staff happen to open. */
 function hds_maintenance(): void {
-    $pdo=db();if($pdo->inTransaction())hds_fail('dispatch_inside_transaction');$today=gmdate('Y-m-d');
+    $pdo=db();if($pdo->inTransaction())hds_fail('dispatch_inside_transaction');$today=date('Y-m-d');
     $key='dispatch_maintenance_date';$st=$pdo->prepare('SELECT setting_value FROM settings WHERE setting_key=?');$st->execute([$key]);if((string)$st->fetchColumn()===$today)return;
     $name='hds-retention:'.substr(hash('sha256',(string)$pdo->query('SELECT DATABASE()')->fetchColumn()),0,40);$lock=$pdo->prepare('SELECT GET_LOCK(?,0)');$lock->execute([$name]);if((int)$lock->fetchColumn()!==1)return;
     try{
         $st->execute([$key]);if((string)$st->fetchColumn()===$today)return;
-        hds_exec("UPDATE orders SET recommended_store_id=NULL,delivery_lat=NULL,delivery_lng=NULL,delivery_distance_km=NULL,delivery_geo_at=NULL,delivery_geo_expires_at=NULL,delivery_geo_status='expired' WHERE delivery_geo_expires_at IS NOT NULL AND delivery_geo_expires_at<=UTC_TIMESTAMP()");
+        hds_exec("UPDATE orders SET recommended_store_id=NULL,delivery_lat=NULL,delivery_lng=NULL,delivery_distance_km=NULL,delivery_geo_at=NULL,delivery_geo_expires_at=NULL,delivery_geo_status='expired' WHERE delivery_geo_expires_at IS NOT NULL AND delivery_geo_expires_at<=NOW()");
         hds_purge_store_expired();hds_exec('INSERT INTO settings(setting_key,setting_value) VALUES(?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)',[$key,$today]);
     }finally{$lock=$pdo->prepare('SELECT RELEASE_LOCK(?)');$lock->execute([$name]);}
 }
 function hds_dispatch_dto(array $order,?array $allStores=null): array {
     $allStores=$allStores??hds_stores();$storeById=[];foreach($allStores as $store)$storeById[(int)$store['id']]=$store;
     $status=(string)($order['delivery_geo_status']??'pending');$recommended=null;
-    if(($order['delivery_lat']!==null||$order['delivery_lng']!==null)&&(($order['delivery_geo_expires_at']??null)===null||strtotime($order['delivery_geo_expires_at'].' UTC')<=time()))$status='expired';
+    if(($order['delivery_lat']!==null||$order['delivery_lng']!==null)&&(($order['delivery_geo_expires_at']??null)===null||strtotime($order['delivery_geo_expires_at'])<=time()))$status='expired';
     if(($order['delivery_geo_address_hash']??null)!==null&&!hash_equals((string)$order['delivery_geo_address_hash'],hash('sha256',(string)$order['address'])))$status='pending';
     $distance=null;
     if($status==='ready'&&$order['delivery_lat']!==null&&$order['delivery_lng']!==null){$nearest=hds_nearest_store((float)$order['delivery_lat'],(float)$order['delivery_lng'],$allStores);
@@ -255,7 +255,7 @@ function hds_order_dispatch(int $id): ?array { hds_staff();hds_purge_expired($id
 function hds_order_dispatch_list(array $orders): array {
     hds_staff();$ids=[];foreach($orders as $order){$id=$order['id']??null;if((is_int($id)||(is_string($id)&&ctype_digit($id)))&&(int)$id>0)$ids[(int)$id]=(int)$id;}
     if(!$ids)return [];$ids=array_values($ids);$placeholders=implode(',',array_fill(0,count($ids),'?'));
-    hds_exec("UPDATE orders SET recommended_store_id=NULL,delivery_lat=NULL,delivery_lng=NULL,delivery_distance_km=NULL,delivery_geo_at=NULL,delivery_geo_expires_at=NULL,delivery_geo_status='expired' WHERE id IN ($placeholders) AND ((delivery_geo_expires_at IS NOT NULL AND delivery_geo_expires_at<=UTC_TIMESTAMP()) OR (delivery_geo_expires_at IS NULL AND (delivery_lat IS NOT NULL OR delivery_lng IS NOT NULL)))",$ids);
+    hds_exec("UPDATE orders SET recommended_store_id=NULL,delivery_lat=NULL,delivery_lng=NULL,delivery_distance_km=NULL,delivery_geo_at=NULL,delivery_geo_expires_at=NULL,delivery_geo_status='expired' WHERE id IN ($placeholders) AND ((delivery_geo_expires_at IS NOT NULL AND delivery_geo_expires_at<=NOW()) OR (delivery_geo_expires_at IS NULL AND (delivery_lat IS NOT NULL OR delivery_lng IS NOT NULL)))",$ids);
     $st=db()->prepare("SELECT * FROM orders WHERE id IN ($placeholders)");$st->execute($ids);$stores=hds_stores();$result=[];
     foreach($st->fetchAll() as $order)$result[(int)$order['id']]=hds_dispatch_dto($order,$stores);return $result;
 }
@@ -270,8 +270,8 @@ function hds_assign_order(int $id,?int $storeId,int $adminId,int $expectedRevisi
         if(!in_array($order['status'],['new','accepted'],true))hds_fail('dispatch_order_final');if((int)($order['dispatch_revision']??0)!==$expectedRevision)hds_fail('dispatch_changed');
         $store=$storeId===null?null:hds_one('SELECT * FROM dispatch_stores WHERE id=? FOR UPDATE',[$storeId]);if($storeId!==null&&(!$store||!(bool)$store['enabled']))hds_fail('dispatch_store_unavailable');
         $revision=$expectedRevision+1;
-        hds_exec('UPDATE orders SET dispatch_store_id=?,dispatch_store_name=?,dispatch_store_address=?,dispatch_store_map_url=?,dispatch_assigned_at=UTC_TIMESTAMP(),dispatch_assigned_by_admin_id=?,dispatch_revision=? WHERE id=?',[$storeId,$store['name']??null,$store['address']??null,$store['map_url']??null,$adminId,$revision,$id]);
-        hds_exec('INSERT INTO dispatch_history(order_id,revision,store_id,name,address,map_url,admin_id,created_at) VALUES(?,?,?,?,?,?,?,UTC_TIMESTAMP())',[$id,$revision,$storeId,$store['name']??null,$store['address']??null,$store['map_url']??null,$adminId]);
+        hds_exec('UPDATE orders SET dispatch_store_id=?,dispatch_store_name=?,dispatch_store_address=?,dispatch_store_map_url=?,dispatch_assigned_at=NOW(),dispatch_assigned_by_admin_id=?,dispatch_revision=? WHERE id=?',[$storeId,$store['name']??null,$store['address']??null,$store['map_url']??null,$adminId,$revision,$id]);
+        hds_exec('INSERT INTO dispatch_history(order_id,revision,store_id,name,address,map_url,admin_id,created_at) VALUES(?,?,?,?,?,?,?,NOW())',[$id,$revision,$storeId,$store['name']??null,$store['address']??null,$store['map_url']??null,$adminId]);
         $result=hds_dispatch_dto(hds_one('SELECT * FROM orders WHERE id=?',[$id]));$pdo->commit();
         // Báo hệ mới (Laravel) để bắn socket: cửa hàng cũ nhận "removed", cửa hàng mới nhận "dispatched"
         if(function_exists('hq_bridge_notify'))hq_bridge_notify('order.dispatched',$id,['old_store_id'=>$order['dispatch_store_id']!==null?(int)$order['dispatch_store_id']:null]);
@@ -286,9 +286,9 @@ function hds_recommend_order(int $id,bool $force=false,?int $expectedRevision=nu
         $order=hds_one('SELECT * FROM orders WHERE id=? FOR UPDATE',[$id]);if(!$order)hds_fail('dispatch_order_not_found');
         if(!in_array($order['status'],['new','accepted'],true))hds_fail('dispatch_order_final');if($expectedRevision!==null&&(int)($order['dispatch_revision']??0)!==$expectedRevision)hds_fail('dispatch_changed');
         $address=(string)$order['address'];$addressHash=hash('sha256',$address);$attempt=$order['delivery_geo_attempted_at']??null;
-        if($attempt!==null&&strtotime($attempt.' UTC')>time()-30){if($force)hds_fail('dispatch_retry_later');$result=hds_dispatch_dto($order);$pdo->commit();return $result;}
-        $cached=!$force&&$order['delivery_lat']!==null&&$order['delivery_lng']!==null&&($order['delivery_geo_address_hash']??'')===$addressHash&&($order['delivery_geo_at']??null)!==null&&($order['delivery_geo_expires_at']??null)!==null&&strtotime($order['delivery_geo_expires_at'].' UTC')>time()&&strtotime($order['delivery_geo_at'].' UTC')>time()-21600;
-        hds_exec("UPDATE orders SET delivery_geo_status='pending',delivery_geo_request=?,delivery_geo_attempted_at=UTC_TIMESTAMP() WHERE id=?",[$request,$id]);$pdo->commit();
+        if($attempt!==null&&strtotime($attempt)>time()-30){if($force)hds_fail('dispatch_retry_later');$result=hds_dispatch_dto($order);$pdo->commit();return $result;}
+        $cached=!$force&&$order['delivery_lat']!==null&&$order['delivery_lng']!==null&&($order['delivery_geo_address_hash']??'')===$addressHash&&($order['delivery_geo_at']??null)!==null&&($order['delivery_geo_expires_at']??null)!==null&&strtotime($order['delivery_geo_expires_at'])>time()&&strtotime($order['delivery_geo_at'])>time()-21600;
+        hds_exec("UPDATE orders SET delivery_geo_status='pending',delivery_geo_request=?,delivery_geo_attempted_at=NOW() WHERE id=?",[$request,$id]);$pdo->commit();
     }catch(Throwable $error){if($pdo->inTransaction())$pdo->rollBack();throw $error;}
     if(!$config['enabled'])$result=['status'=>'disabled'];elseif($config['api_key']==='')$result=['status'=>'no_key'];
     elseif(!array_filter(hds_stores(true),fn($store)=>$store['lat']!==null&&$store['lng']!==null))$result=['status'=>'no_stores'];
@@ -303,7 +303,7 @@ function hds_recommend_order(int $id,bool $force=false,?int $expectedRevision=nu
         unset($GLOBALS['hds_config_cache']);$current=hds_private_config();if($current!==$config)$result=['status'=>'geocode_failed'];
         if($result['status']==='ready'){
             $stores=array_map('hds_store_dto',$pdo->query('SELECT * FROM dispatch_stores WHERE enabled=1 ORDER BY id FOR UPDATE')->fetchAll());$nearest=hds_nearest_store((float)$result['lat'],(float)$result['lng'],$stores);
-            $status=$nearest?'ready':'no_stores';$geoAt=$cached?$order['delivery_geo_at']:gmdate('Y-m-d H:i:s');$expiry=$cached?$order['delivery_geo_expires_at']:gmdate('Y-m-d H:i:s',time()+30*86400);
+            $status=$nearest?'ready':'no_stores';$geoAt=$cached?$order['delivery_geo_at']:date('Y-m-d H:i:s');$expiry=$cached?$order['delivery_geo_expires_at']:date('Y-m-d H:i:s',time()+30*86400);
             hds_exec('UPDATE orders SET recommended_store_id=?,delivery_lat=?,delivery_lng=?,delivery_distance_km=?,delivery_geo_status=?,delivery_geo_request=NULL,delivery_geo_address_hash=?,delivery_geo_at=?,delivery_geo_expires_at=? WHERE id=?',[$nearest['store']['id']??null,$result['lat'],$result['lng'],$nearest['distance_km']??null,$status,$addressHash,$geoAt,$expiry,$id]);
         }else hds_exec('UPDATE orders SET delivery_geo_status=?,delivery_geo_request=NULL WHERE id=?',[$result['status'],$id]);
         $dto=hds_dispatch_dto(hds_one('SELECT * FROM orders WHERE id=?',[$id]));$pdo->commit();return $dto;

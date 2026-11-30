@@ -229,6 +229,7 @@ function promotion_selector(array $choice, array $options = []): string
       <?php if ($group !== ''): ?><button class="btn primary block" type="submit" data-promotion-apply><?= e(pt('apply')) ?></button><?php endif; ?>
       */ ?>
     </form>
+    <?php if ($group === '' && function_exists('voucher_cart_box')) echo voucher_cart_box(cart_coupon_summary()); /* VOUCHER-TEMP: mã giảm giá riêng, dùng cùng lúc với ưu đãi */ ?>
   </section>
 
 

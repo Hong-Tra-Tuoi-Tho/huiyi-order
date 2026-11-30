@@ -689,7 +689,7 @@ function combo_open_rooms(int $comboId): int
             "SELECT COUNT(DISTINCT i.room_id)
              FROM group_items i
              JOIN group_rooms r ON r.id = i.room_id
-             WHERE r.status = 'open' AND r.expires_at > UTC_TIMESTAMP()
+             WHERE r.status = 'open' AND r.expires_at > NOW()
                AND JSON_UNQUOTE(JSON_EXTRACT(i.selection_json, '$.kind')) = 'combo'
                AND CAST(JSON_EXTRACT(i.selection_json, '$.id') AS UNSIGNED) = ?"
         );

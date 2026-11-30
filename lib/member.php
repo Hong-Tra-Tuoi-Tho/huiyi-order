@@ -140,7 +140,7 @@ function hym_register(string $phone,string $password,string $confirm,string $dis
     $hash=password_hash($password,PASSWORD_DEFAULT);
     if($hash===false)hym_fail('member_save_failed');
     try{
-        $st=db()->prepare('INSERT INTO members(phone,password_hash,display_name,delivery_address,created_at,updated_at) VALUES(?,?,?,?,UTC_TIMESTAMP(),UTC_TIMESTAMP())');
+        $st=db()->prepare('INSERT INTO members(phone,password_hash,display_name,delivery_address,created_at,updated_at) VALUES(?,?,?,?,NOW(),NOW())');
         $st->execute([$phone,$hash,$name,$address]);$id=(int)db()->lastInsertId();
     }catch(PDOException $e){if($e->getCode()==='23000')hym_fail('member_phone_registered');hym_fail('member_save_failed');}
     hym_session_login($id);return hym_member_row($id);
@@ -157,7 +157,7 @@ function hym_login(string $phone,string $password): array {
     $valid=strlen($password)<=72&&password_verify($password,$hash)&&!$passwordless;
     if(!$row||!$valid)hym_fail('member_login_failed');
     if(password_needs_rehash($hash,PASSWORD_DEFAULT)){
-        $new=password_hash($password,PASSWORD_DEFAULT);$update=db()->prepare('UPDATE members SET password_hash=?,updated_at=UTC_TIMESTAMP() WHERE id=?');$update->execute([$new,$row['id']]);
+        $new=password_hash($password,PASSWORD_DEFAULT);$update=db()->prepare('UPDATE members SET password_hash=?,updated_at=NOW() WHERE id=?');$update->execute([$new,$row['id']]);
     }
     hym_session_login((int)$row['id']);return hym_member_row((int)$row['id']);
 }
@@ -170,12 +170,12 @@ function hym_logout(): void {
 function hym_save_profile(int $id,string $name,string $address): void {
     if(!hym_can_access($id))hym_fail('member_login_failed');
     $name=hym_text($name,100);$address=hym_text($address,255);
-    $st=db()->prepare('UPDATE members SET display_name=?,delivery_address=?,updated_at=UTC_TIMESTAMP() WHERE id=?');$st->execute([$name,$address,$id]);
+    $st=db()->prepare('UPDATE members SET display_name=?,delivery_address=?,updated_at=NOW() WHERE id=?');$st->execute([$name,$address,$id]);
 }
 function hym_verify_member_phone(int $id,int $adminId): void {
     if(!hym_staff($adminId))hym_fail('member_login_failed');
     if(!hym_member_row($id))hym_fail('member_invalid_profile');
-    $st=db()->prepare('UPDATE members SET phone_verified_at=COALESCE(phone_verified_at,UTC_TIMESTAMP()),phone_verified_by=COALESCE(phone_verified_by,?),updated_at=UTC_TIMESTAMP() WHERE id=?');
+    $st=db()->prepare('UPDATE members SET phone_verified_at=COALESCE(phone_verified_at,NOW()),phone_verified_by=COALESCE(phone_verified_by,?),updated_at=NOW() WHERE id=?');
     $st->execute([$adminId,$id]);
 }
 function hym_csrf(): void {

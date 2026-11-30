@@ -7,7 +7,7 @@ try{
     if(!empty($_SESSION['admin_id'])){hds_staff((int)$_SESSION['admin_id']);$staff=true;}
     if($type==='group'){
         $r=hyg_room(hyg_code($_GET['room']??''));hyg_member($r);
-        $expired=$r['status']==='open'&&strtotime($r['expires_at'].' UTC')<=time();
+        $expired=$r['status']==='open'&&strtotime($r['expires_at'])<=time();
         if($r['status']==='locked')$expired=!hyg_room_payment_active($r,hyg_all('SELECT * FROM group_members WHERE room_id=?',[$r['id']]));
         if(in_array($r['status'],['cancelled','expired'],true)||$expired)htp_fail('forbidden');
         $row=hyg_one('SELECT qr_data,qr_mime FROM transfer_group_accounts WHERE room_id=?',[$r['id']]);

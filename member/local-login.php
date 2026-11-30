@@ -32,7 +32,7 @@ try {
         // Giống tài khoản tạo qua Mini App: password_hash rỗng, số điện thoại coi như đã xác thực.
         db()->prepare(
             'INSERT INTO members(phone,password_hash,display_name,delivery_address,phone_verified_at,created_at,updated_at)
-             VALUES(?,\'\',?,\'\',UTC_TIMESTAMP(),UTC_TIMESTAMP(),UTC_TIMESTAMP())'
+             VALUES(?,\'\',?,\'\',NOW(),NOW(),NOW())'
         )->execute([$phone, 'Local ' . substr($phone, -4)]);
         $memberId = (int)db()->lastInsertId();
     }

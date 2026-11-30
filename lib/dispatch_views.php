@@ -10,7 +10,7 @@ function hds_view_checked(array $data,string $field,string $error): bool {
 }
 function hds_view_time(string $value): string {
     if($value==='')return '—';
-    try{return (new DateTimeImmutable($value,new DateTimeZone('UTC')))->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i');}catch(Throwable $error){return '—';}
+    try{return (new DateTimeImmutable($value,new DateTimeZone('Asia/Ho_Chi_Minh')))->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i');}catch(Throwable $error){return '—';}
 }
 /** Only validated Google links are opened; rendering never fetches a link. */
 function hds_view_map_url(string $url): string {

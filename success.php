@@ -18,7 +18,7 @@ if($showOrderPopup){
 front_header(t('order_sent'));
 ?>
 <div class="success-card"><div class="success-icon">✓</div><span class="eyebrow">ORDER SENT</span><h1><?=e(t('order_sent'))?></h1><p><?=e(t('order_sent_desc'))?></p><?php if($no): ?><div class="order-number"><?=e(t('order_number'))?><br><strong><?=e($no)?></strong></div><?php endif; ?>
-<?php if($savedOrder):?><?=order_detail_render($savedOrder)?><?=htp_render_customer($savedOrder)?><?php endif;?>
+<?php if($savedOrder):?><?=order_detail_render($savedOrder)?><?=function_exists('voucher_order_rewards_html')?voucher_order_rewards_html((int)$savedOrder['id'],false):''/* VOUCHER-TEMP */?><?=htp_render_customer($savedOrder)?><?php endif;?>
 <?=htp_render_session_orders()?>
 <?php if(is_array($promotion)):?><?=promotion_summary($promotion)?><?php endif;?>
 <?=hge_render($gameEntry,base_url('actions/game_status.php'))?>

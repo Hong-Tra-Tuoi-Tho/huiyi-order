@@ -132,18 +132,18 @@ $config = htk_config();
 // ---------------------------------------------------------------------------
 // Khoảng ngày (mặc định 7 ngày gần nhất theo giờ Việt Nam)
 // ---------------------------------------------------------------------------
-$today = gmdate('Y-m-d', time() + HTK_VN_OFFSET);
+$today = date('Y-m-d', time());
 function dash_date($value, string $default): string
 {
     return is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) && strtotime($value) !== false ? $value : $default;
 }
 $to = dash_date($_GET['to'] ?? null, $today);
-$from = dash_date($_GET['from'] ?? null, gmdate('Y-m-d', strtotime($to . ' UTC') - 6 * 86400));
+$from = dash_date($_GET['from'] ?? null, date('Y-m-d', strtotime($to . '') - 6 * 86400));
 if ($from > $to) {
     [$from, $to] = [$to, $from];
 }
-if ((strtotime($to . ' UTC') - strtotime($from . ' UTC')) > 365 * 86400) {
-    $from = gmdate('Y-m-d', strtotime($to . ' UTC') - 365 * 86400);
+if ((strtotime($to . '') - strtotime($from . '')) > 365 * 86400) {
+    $from = date('Y-m-d', strtotime($to . '') - 365 * 86400);
 }
 
 $lookupDevice = strtolower(trim((string)($_GET['device'] ?? '')));
@@ -178,14 +178,14 @@ if (($_GET['export'] ?? '') === 'detail' && $dataError === '') {
         ['Loại', 'Trang / chức năng', 'Lượt'],
         $exportRows,
         [2],
-        ['Chi tiết theo trang / chức năng', 'Từ ngày ' . $from . ' đến ngày ' . $to . ' (giờ Việt Nam)', 'Xuất lúc ' . gmdate('Y-m-d H:i', time() + HTK_VN_OFFSET) . ' · {count} dòng']
+        ['Chi tiết theo trang / chức năng', 'Từ ngày ' . $from . ' đến ngày ' . $to . ' (giờ Việt Nam)', 'Xuất lúc ' . date('Y-m-d H:i', time()) . ' · {count} dòng']
     );
 }
 
 // Xuất Excel danh sách thao tác ghi log đang lưu trong cấu hình.
 if (($_GET['export'] ?? '') === 'config' && ($_GET['format'] ?? '') === 'json') {
     header('Content-Type: application/json; charset=utf-8');
-    header('Content-Disposition: attachment; filename="cau-hinh-ghi-log-' . gmdate('Ymd-His', time() + HTK_VN_OFFSET) . '.json"');
+    header('Content-Disposition: attachment; filename="cau-hinh-ghi-log-' . date('Ymd-His', time()) . '.json"');
     echo json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
     exit;
 }
@@ -205,11 +205,11 @@ if (($_GET['export'] ?? '') === 'config') {
         ];
     }
     hxl_send(
-        'cau-hinh-ghi-log-' . gmdate('Ymd-His', time() + HTK_VN_OFFSET) . '.xlsx',
+        'cau-hinh-ghi-log-' . date('Ymd-His', time()) . '.xlsx',
         ['Hành vi', 'URL', 'Loại sự kiện', 'Phần tử', 'Chống trùng', 'Trạng thái'],
         $exportRows,
         [],
-        ['Cấu hình ghi log', 'Xuất lúc ' . gmdate('Y-m-d H:i', time() + HTK_VN_OFFSET) . ' (giờ Việt Nam) · {count} thao tác', 'Ghi log ' . ($config['enabled'] ? 'đang bật' : 'đang tắt') . ' · giữ log thô ' . $config['retention_days'] . ' ngày · chống trùng chung ' . $config['dedupe_seconds'] . ' giây']
+        ['Cấu hình ghi log', 'Xuất lúc ' . date('Y-m-d H:i', time()) . ' (giờ Việt Nam) · {count} thao tác', 'Ghi log ' . ($config['enabled'] ? 'đang bật' : 'đang tắt') . ' · giữ log thô ' . $config['retention_days'] . ' ngày · chống trùng chung ' . $config['dedupe_seconds'] . ' giây']
     );
 }
 
@@ -1185,12 +1185,16 @@ admin_header('Thống kê truy cập');
 
     .fc-dlabel {
         position: absolute;
-        z-index: 4;
+        z-index: 6;
         transform: translateX(-50%);
         white-space: nowrap;
         font-size: .75rem;
         font-weight: 700;
-        color: #a08a6a
+        color: #f59e0b;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, .92);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, .18)
     }
 
     .fc-steps {
@@ -1594,16 +1598,16 @@ admin_header('Thống kê truy cập');
                                 <label class="trk-fedit-name">Tên phễu
                                     <input type="text" name="name" maxlength="60" value="<?= e($funnelConfig['name']) ?>">
                                 </label>
-                                <div class="trk-scroll">
-                                    <table class="trk-table">
-                                        <thead>
-                                            <tr>
                                 <label class="trk-fedit-name">Đếm theo
                                     <select name="by">
                                         <option value="device" <?= ($funnelConfig['by'] ?? 'device') === 'device' ? 'selected' : '' ?>>Thiết bị (mỗi máy một hành trình)</option>
                                         <option value="group" <?= ($funnelConfig['by'] ?? 'device') === 'group' ? 'selected' : '' ?>>Phòng đơn nhóm (cả nhóm là một hành trình, chỉ tính thao tác có mã phòng)</option>
                                     </select>
                                 </label>
+                                <div class="trk-scroll">
+                                    <table class="trk-table">
+                                        <thead>
+                                            <tr>
                                                 <th>Bước (chọn thao tác, theo thứ tự khách đi qua)</th>
                                                 <th></th>
                                             </tr>
