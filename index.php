@@ -94,7 +94,7 @@ front_header(); ?>
   <?php
     $liveComboRoom = null;
     try {
-      $liveComboRoom = hyg_one("SELECT * FROM group_rooms WHERE owner_hash=? AND status='open' AND order_id IS NULL AND expires_at>UTC_TIMESTAMP() ORDER BY id DESC LIMIT 1", [hyg_device()]);
+      $liveComboRoom = hyg_one("SELECT * FROM group_rooms WHERE owner_hash=? AND status='open' AND order_id IS NULL AND expires_at>NOW() ORDER BY id DESC LIMIT 1", [hyg_device()]);
     } catch (Throwable $e) {
       $liveComboRoom = null;
     }

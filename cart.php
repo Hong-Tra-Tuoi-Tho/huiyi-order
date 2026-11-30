@@ -51,7 +51,7 @@ $inGroupOrder = hyg_has_live_group();
     <div class="hyg-room-list">
       <?php foreach ($myRooms as $room):
         $s = $room['status'];
-        if (in_array($s, ['open', 'locked'], true) && strtotime($room['expires_at'] . ' UTC') <= time()) $s = 'expired'; ?>
+        if (in_array($s, ['open', 'locked'], true) && strtotime($room['expires_at']) <= time()) $s = 'expired'; ?>
 
         <!-- Chỉ hiện thị những đơn hàng đang chọn món và chờ gửi đơn -->
         <?php if (in_array($s, ['open', 'locked'], true)): ?>
@@ -148,7 +148,9 @@ $inGroupOrder = hyg_has_live_group();
 
   <div class="cart-summary detailed">
     <div><span><?= e(t('subtotal')) ?></span><strong><?= e(currency()) ?><?= money(cart_subtotal()) ?></strong></div>
-    <?php if (cart_discount() > 0): ?><div class="discount-line"><span><?= e(t('coupon_discount')) ?><?php if ($coupon['code']): ?> · <?= e($coupon['code']) ?><?php endif; ?></span><strong>-<?= e(currency()) ?><?= money(cart_discount()) ?></strong></div><?php endif; ?>
+    <?php $promoDiscount = (float)($coupon['promo_discount'] ?? $coupon['discount']); /* VOUCHER-TEMP: tách dòng ưu đãi và dòng mã giảm giá */ ?>
+    <?php if ($promoDiscount > 0): ?><div class="discount-line"><span><?= e(t('coupon_discount')) ?><?php if ($coupon['code']): ?> · <?= e($coupon['code']) ?><?php endif; ?></span><strong>-<?= e(currency()) ?><?= money($promoDiscount) ?></strong></div><?php endif; ?>
+    <?= function_exists('voucher_summary_lines') ? voucher_summary_lines($coupon) : '' ?>
     <div class="total-line"><span><?= e(t('total')) ?></span><strong><?= e(currency()) ?><?= money(cart_total()) ?></strong></div>
   </div>
   <?php $combosReady = hcc_all_complete($cart); ?>

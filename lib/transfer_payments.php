@@ -74,7 +74,7 @@ function htp_store_save(int $storeId,array $input,int $adminId): void {
     $old=hyg_one('SELECT qr_data,qr_mime FROM transfer_store_accounts WHERE store_id=? FOR UPDATE',[$storeId]);
     $upload=htp_upload($_FILES??[],'transfer_qr');$remove=htp_checked($input,'remove_transfer_qr');
     $qr=$upload??($remove?null:$old);
-    db()->prepare('INSERT INTO transfer_store_accounts(store_id,bank_name,account_number,account_name,enabled,qr_data,qr_mime,updated_at,updated_by_admin_id) VALUES(?,?,?,?,?,?,?,UTC_TIMESTAMP(),?) ON DUPLICATE KEY UPDATE bank_name=VALUES(bank_name),account_number=VALUES(account_number),account_name=VALUES(account_name),enabled=VALUES(enabled),qr_data=VALUES(qr_data),qr_mime=VALUES(qr_mime),updated_at=VALUES(updated_at),updated_by_admin_id=VALUES(updated_by_admin_id)')->execute([$storeId,$account['bank_name'],$account['account_number'],$account['account_name'],(int)$enabled,$qr['qr_data']??null,$qr['qr_mime']??null,$adminId]);
+    db()->prepare('INSERT INTO transfer_store_accounts(store_id,bank_name,account_number,account_name,enabled,qr_data,qr_mime,updated_at,updated_by_admin_id) VALUES(?,?,?,?,?,?,?,NOW(),?) ON DUPLICATE KEY UPDATE bank_name=VALUES(bank_name),account_number=VALUES(account_number),account_name=VALUES(account_name),enabled=VALUES(enabled),qr_data=VALUES(qr_data),qr_mime=VALUES(qr_mime),updated_at=VALUES(updated_at),updated_by_admin_id=VALUES(updated_by_admin_id)')->execute([$storeId,$account['bank_name'],$account['account_number'],$account['account_name'],(int)$enabled,$qr['qr_data']??null,$qr['qr_mime']??null,$adminId]);
 }
 function htp_store_fields(int $storeId): array {
     $a=hyg_one('SELECT bank_name,account_number,account_name,enabled,COALESCE(OCTET_LENGTH(qr_data),0)>0 AS has_qr FROM transfer_store_accounts WHERE store_id=?',[$storeId]);
@@ -86,7 +86,7 @@ function htp_group_input(array $input,array $files): ?array {
 }
 function htp_group_save(int $roomId,array $account): void {
     if(!db()->inTransaction())htp_fail('storage');$a=htp_account_fields($account);
-    db()->prepare('INSERT INTO transfer_group_accounts(room_id,bank_name,account_number,account_name,qr_data,qr_mime,created_at) VALUES(?,?,?,?,?,?,UTC_TIMESTAMP())')->execute([$roomId,$a['bank_name'],$a['account_number'],$a['account_name'],$account['qr_data']??null,$account['qr_mime']??null]);
+    db()->prepare('INSERT INTO transfer_group_accounts(room_id,bank_name,account_number,account_name,qr_data,qr_mime,created_at) VALUES(?,?,?,?,?,?,NOW())')->execute([$roomId,$a['bank_name'],$a['account_number'],$a['account_name'],$account['qr_data']??null,$account['qr_mime']??null]);
 }
 function htp_room_enrich(array $room): array {
     $a=hyg_one('SELECT room_id FROM transfer_group_accounts WHERE room_id=?',[$room['id']]);$room['collection_mode']=$a?'host':'store';return $room;
@@ -104,7 +104,7 @@ function htp_initialize_order(int $orderId): void {
     $summary=hyg_order_payment_summary($o);
     // Already-collected legacy/direct-store groups must never be asked to pay the total again.
     if(!empty($o['group_room_id'])&&($summary['collection_mode']??'store')!=='host')return;
-    db()->prepare("INSERT INTO transfer_order_receipts(order_id,status,amount,created_at) VALUES(?,?,?,UTC_TIMESTAMP())")->execute([$orderId,(float)$o['total_amount']<=0?'not_required':'pending',$o['total_amount']]);
+    db()->prepare("INSERT INTO transfer_order_receipts(order_id,status,amount,created_at) VALUES(?,?,?,NOW())")->execute([$orderId,(float)$o['total_amount']<=0?'not_required':'pending',$o['total_amount']]);
 }
 function htp_receipt(int $orderId): ?array {
     $r=hyg_one('SELECT order_id,status,version,amount,received_amount,refunded_amount,report_state,ledger_only,recipient_json,reported_at,confirmed_at,confirmed_by_admin_id,COALESCE(OCTET_LENGTH(qr_data),0)>0 AS has_qr FROM transfer_order_receipts WHERE order_id=?',[$orderId]);
@@ -193,7 +193,7 @@ function htp_event(int $orderId,string $type,array $before,array $after,?int $ad
     // QR byte data must never enter JSON/audit output. The recipient and financial state are retained.
     $safe=fn($r)=>array_intersect_key($r,array_flip(['status','version','amount','received_amount','refunded_amount','report_state','ledger_only','recipient_json','reported_at','confirmed_at','confirmed_by_admin_id']));
     $accountCode=$snapshot?($snapshot['source'].':'.$snapshot['id']):null;
-    try{db()->prepare('INSERT INTO transfer_payment_events(order_id,event_key,event_type,amount_delta,refund_delta,account_code,recipient_json,transaction_reference,reference_key,reason,admin_id,before_json,after_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP())')->execute([$orderId,'event:'.bin2hex(random_bytes(24)),$type,htp_decimal($receivedDelta),htp_decimal($refundDelta),$accountCode,$snapshot?json_encode($snapshot,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR):($after['recipient_json']??null),$reference,$refKey,$reason,$adminId,json_encode($safe($before),JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),json_encode($safe($after),JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);}
+    try{db()->prepare('INSERT INTO transfer_payment_events(order_id,event_key,event_type,amount_delta,refund_delta,account_code,recipient_json,transaction_reference,reference_key,reason,admin_id,before_json,after_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,NOW())')->execute([$orderId,'event:'.bin2hex(random_bytes(24)),$type,htp_decimal($receivedDelta),htp_decimal($refundDelta),$accountCode,$snapshot?json_encode($snapshot,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR):($after['recipient_json']??null),$reference,$refKey,$reason,$adminId,json_encode($safe($before),JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),json_encode($safe($after),JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);}
     catch(PDOException $error){if($error->getCode()==='23000'&&$refKey!==null)htp_fail('reference_duplicate');throw $error;}
 }
 function htp_account_snapshot(array $account): array {return ['source'=>$account['source']??'legacy','id'=>(int)($account['id']??0),'recipient'=>$account['recipient']??'','bank_name'=>$account['bank_name']??'','account_number'=>$account['account_number']??'','account_name'=>$account['account_name']??'','payment_method'=>($account['source']??'')==='cash'?'cash':'transfer'];}
@@ -231,7 +231,7 @@ function htp_staff_action(int $orderId,string $action,array $input,int $adminId)
         $r=hyg_one('SELECT * FROM transfer_order_receipts WHERE order_id=? FOR UPDATE',[$orderId]);
         if(!$r){
             if($expected!==1)htp_fail('changed');
-            $pdo->prepare("INSERT INTO transfer_order_receipts(order_id,status,amount,ledger_only,created_at) VALUES(?,'pending',?,1,UTC_TIMESTAMP())")->execute([$orderId,$order['total_amount']]);
+            $pdo->prepare("INSERT INTO transfer_order_receipts(order_id,status,amount,ledger_only,created_at) VALUES(?,'pending',?,1,NOW())")->execute([$orderId,$order['total_amount']]);
             $r=hyg_one('SELECT * FROM transfer_order_receipts WHERE order_id=? FOR UPDATE',[$orderId]);
         }
         if((int)$r['version']!==$expected)htp_fail('changed');$before=$r;$received=htp_cents($r['received_amount']);$refunded=htp_cents($r['refunded_amount']);$delta=0;$refundDelta=0;$account=null;
@@ -263,7 +263,7 @@ function htp_staff_action(int $orderId,string $action,array $input,int $adminId)
         }
         $r['received_amount']=htp_decimal($received);$r['refunded_amount']=htp_decimal($refunded);$r['version']=(int)$r['version']+1;
         $net=$received-$refunded;$due=htp_cents($r['amount']);$r['status']=$due===0&&$net===0?'not_required':($net>=$due&&$due>0?'confirmed':($r['report_state']==='requested'?'requested':($net>0?'partial':'pending')));
-        $pdo->prepare('UPDATE transfer_order_receipts SET status=?,version=?,received_amount=?,refunded_amount=?,report_state=?,recipient_json=?,confirmed_at=IF(? IN (\'receive\',\'confirm\'),UTC_TIMESTAMP(),confirmed_at),confirmed_by_admin_id=IF(? IN (\'receive\',\'confirm\'),?,confirmed_by_admin_id) WHERE order_id=?')->execute([$r['status'],$r['version'],$r['received_amount'],$r['refunded_amount'],$r['report_state'],$r['recipient_json'],$type,$type,$adminId,$orderId]);
+        $pdo->prepare('UPDATE transfer_order_receipts SET status=?,version=?,received_amount=?,refunded_amount=?,report_state=?,recipient_json=?,confirmed_at=IF(? IN (\'receive\',\'confirm\'),NOW(),confirmed_at),confirmed_by_admin_id=IF(? IN (\'receive\',\'confirm\'),?,confirmed_by_admin_id) WHERE order_id=?')->execute([$r['status'],$r['version'],$r['received_amount'],$r['refunded_amount'],$r['report_state'],$r['recipient_json'],$type,$type,$adminId,$orderId]);
         $after=hyg_one('SELECT * FROM transfer_order_receipts WHERE order_id=?',[$orderId]);htp_event($orderId,$type,$before,$after,$adminId,$reason,$delta,$refundDelta,$account,$reference);$pdo->commit();
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
 }
@@ -280,7 +280,7 @@ function htp_report(string $number,mixed $code,mixed $quote): void {
         $accounts=htp_order_accounts($order,true,true);$selected=null;foreach($accounts as $a)if(hash_equals($a['code'],$code))$selected=$a;
         if(!$selected||!hash_equals(htp_quote($order,$r,$selected),$quote))htp_fail('changed');
         $snapshot=['source'=>$selected['source'],'id'=>$selected['id'],'recipient'=>$selected['recipient'],'bank_name'=>$selected['bank_name'],'account_number'=>$selected['account_number'],'account_name'=>$selected['account_name'],'payment_method'=>$order['payment_method']];
-        db()->prepare("UPDATE transfer_order_receipts SET status='requested',report_state='requested',version=version+1,recipient_json=?,qr_data=?,qr_mime=?,reported_at=UTC_TIMESTAMP() WHERE order_id=?")->execute([json_encode($snapshot,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$selected['qr_data']??null,$selected['qr_mime']??null,$order['id']]);
+        db()->prepare("UPDATE transfer_order_receipts SET status='requested',report_state='requested',version=version+1,recipient_json=?,qr_data=?,qr_mime=?,reported_at=NOW() WHERE order_id=?")->execute([json_encode($snapshot,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$selected['qr_data']??null,$selected['qr_mime']??null,$order['id']]);
         $after=hyg_one('SELECT * FROM transfer_order_receipts WHERE order_id=?',[$order['id']]);htp_event((int)$order['id'],'report',$r,$after,null,'',0,0,$selected);
         $pdo->commit();
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}

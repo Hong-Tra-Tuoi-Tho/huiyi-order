@@ -14,7 +14,7 @@ try {
     hyg_schema();
     $r = hyg_room(hyg_code($_GET['id'] ?? ''));
     $m = hyg_member($r);
-    if ($r['status'] !== 'open' || strtotime($r['expires_at'] . ' UTC') <= time()) {
+    if ($r['status'] !== 'open' || strtotime($r['expires_at']) <= time()) {
         redirect(hyg_room_url($r['public_id']));
     }
     $cart = hyg_cart($r, false);

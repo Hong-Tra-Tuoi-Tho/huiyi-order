@@ -29,6 +29,7 @@ if (!$groupCheckout && ($uncertainToken = hcq_unknown_token(hcq_context()))) {
           $_SESSION['cart'] = [];
           clear_coupon();
           unset($_SESSION['promotion_mode']);
+          voucher_clear_session(); // VOUCHER-TEMP
         }
       } catch (Throwable $ignored) {
       }
@@ -53,7 +54,13 @@ if (!$groupCheckout && !$promotion['valid']) {
   redirect(base_url('cart.php'));
 }
 $coupon = $groupCheckout ? $groupCheckout['coupon'] : cart_coupon_summary($cart);
-if (!$groupCheckout && $promotion['mode'] === 'reward' && (float)$coupon['discount'] <= 0) {
+// VOUCHER-TEMP: mã giảm giá đã áp nhưng không còn dùng được thì quay lại giỏ báo lỗi.
+if (!$groupCheckout && voucher_summary_blocked($coupon)) {
+  $_SESSION['coupon_error'] = voucher_error_text(voucher_summary_error($coupon));
+  hcgs_release_expired();
+  redirect(base_url('cart.php'));
+}
+if (!$groupCheckout && $promotion['mode'] === 'reward' && (float)($coupon['promo_discount'] ?? $coupon['discount']) <= 0) {
   $_SESSION['coupon_error'] = pt('reward_no_discount');
   hcgs_release_expired();
   redirect(base_url('cart.php'));
@@ -88,6 +95,7 @@ if ($checkoutUnknown) {
         $_SESSION['cart'] = [];
         clear_coupon();
         unset($_SESSION['promotion_mode']);
+        voucher_clear_session(); // VOUCHER-TEMP
       }
       hcq_saved($checkoutToken, $recovered['order_no']);
       header('Location: ' . base_url('payment.php?order=' . rawurlencode($recovered['order_no'])), true, 303);
@@ -99,7 +107,8 @@ if ($checkoutUnknown) {
 // Every full ten drinks grants one chance now; the session locks the cart (or the group room) until it is submitted or expires.
 $gameSession = null;
 if (!$checkoutUnknown) {
-  $gameChances = $promotion['mode'] === 'draw' && (float)$coupon['discount'] <= 0 ? (int)$promotion['expected_chances'] : 0;
+  // VOUCHER-TEMP: chỉ xét ưu đãi (promo_discount); mã giảm giá không làm mất lượt rút thưởng.
+  $gameChances = $promotion['mode'] === 'draw' && (float)($coupon['promo_discount'] ?? $coupon['discount']) <= 0 ? (int)$promotion['expected_chances'] : 0;
   // Drinks added after a play: the running session grows to the new drink count (a Facebook-share bonus chance is kept).
   if (!$groupCheckout && $gameChances > 0) hcgs_grow_group_session('', (int)$promotion['eligible_qty'], $gameChances);
   $gameSession = hcgs_open((int)$promotion['eligible_qty'], $gameChances, (string)($groupCheckout['room']['public_id'] ?? ''));
@@ -432,7 +441,7 @@ front_header(t('order_info'));
       <?php endforeach; ?>
     </details>
     <div class="review-totals">
-      <div><span><?= e(t('subtotal')) ?></span><strong><?= e(currency()) ?><?= money($checkoutSubtotal) ?></strong></div><?php if ($coupon['discount'] > 0): ?><div class="discount-line"><span><?= e(t('coupon_discount')) ?> · <?= e($coupon['code']) ?></span><strong>-<?= e(currency()) ?><?= money($coupon['discount']) ?></strong></div><?php endif; ?><?php if ($gameCash['discount'] > 0): ?><div class="discount-line"><span>Quà Mini Game (<?= count($gameCash['codes']) ?> mã) · <?= e(implode(', ', $gameCash['codes'])) ?></span><strong>-<?= e(currency()) ?><?= money($gameCash['discount']) ?></strong></div><?php endif; ?><div class="review-total"><span><?= e(t('total')) ?></span><strong><?= e(currency()) ?><?= money($checkoutTotal) ?></strong></div>
+      <div><span><?= e(t('subtotal')) ?></span><strong><?= e(currency()) ?><?= money($checkoutSubtotal) ?></strong></div><?php $promoDiscount = (float)($coupon['promo_discount'] ?? $coupon['discount']); /* VOUCHER-TEMP: tách dòng ưu đãi và dòng mã giảm giá */ ?><?php if ($promoDiscount > 0): ?><div class="discount-line"><span><?= e(t('coupon_discount')) ?> · <?= e($coupon['code']) ?></span><strong>-<?= e(currency()) ?><?= money($promoDiscount) ?></strong></div><?php endif; ?><?= function_exists('voucher_summary_lines') ? voucher_summary_lines($coupon) : '' ?><?php if ($gameCash['discount'] > 0): ?><div class="discount-line"><span>Quà Mini Game (<?= count($gameCash['codes']) ?> mã) · <?= e(implode(', ', $gameCash['codes'])) ?></span><strong>-<?= e(currency()) ?><?= money($gameCash['discount']) ?></strong></div><?php endif; ?><div class="review-total"><span><?= e(t('total')) ?></span><strong><?= e(currency()) ?><?= money($checkoutTotal) ?></strong></div>
     </div>
   </aside>
 </div>
@@ -491,6 +500,30 @@ front_header(t('order_info'));
       gap: 8px;
       justify-content: flex-end;
       margin-top: 16px
+    }
+
+    /* Điện thoại: hai nút nằm ngang nhau, chia đều bề rộng. */
+    @media (max-width: 480px) {
+      .kyuc-confirm-actions {
+        flex-wrap: nowrap;
+        gap: 10px
+      }
+
+      .kyuc-confirm .kyuc-confirm-actions .btn {
+        flex: 1 1 0;
+        min-width: 0;
+        padding: 10px 8px;
+        font-size: 14px;
+        line-height: 1.25;
+        text-align: center;
+        justify-content: center
+      }
+
+      .kyuc-confirm .kyuc-confirm-actions .checkout-game-icon {
+        flex: none;
+        width: 18px;
+        height: 18px
+      }
     }
   </style>
   <script>

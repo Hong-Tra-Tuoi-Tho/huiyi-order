@@ -60,8 +60,8 @@ function hpa_return_order(int $orderId,mixed $revision,mixed $reason,int $partne
   if($order['status']!=='new')hpa_fail('return_new_only');
   if((int)($order['dispatch_revision']??0)!==(int)$revision)hpa_fail('changed');
   $next=(int)$revision+1;
-  $pdo->prepare('UPDATE orders SET dispatch_store_id=NULL,dispatch_store_name=NULL,dispatch_store_address=NULL,dispatch_store_map_url=NULL,dispatch_assigned_at=UTC_TIMESTAMP(),dispatch_assigned_by_admin_id=NULL,dispatch_revision=? WHERE id=?')->execute([$next,$orderId]);
-  $pdo->prepare('INSERT INTO dispatch_history(order_id,revision,store_id,name,address,map_url,admin_id,partner_id,reason,created_at) VALUES(?,?,NULL,NULL,NULL,NULL,NULL,?,?,UTC_TIMESTAMP())')->execute([$orderId,$next,$partnerId,$reason]);
+  $pdo->prepare('UPDATE orders SET dispatch_store_id=NULL,dispatch_store_name=NULL,dispatch_store_address=NULL,dispatch_store_map_url=NULL,dispatch_assigned_at=NOW(),dispatch_assigned_by_admin_id=NULL,dispatch_revision=? WHERE id=?')->execute([$next,$orderId]);
+  $pdo->prepare('INSERT INTO dispatch_history(order_id,revision,store_id,name,address,map_url,admin_id,partner_id,reason,created_at) VALUES(?,?,NULL,NULL,NULL,NULL,NULL,?,?,NOW())')->execute([$orderId,$next,$partnerId,$reason]);
   $pdo->commit();
  }catch(Throwable $error){if($pdo->inTransaction())$pdo->rollBack();throw $error;}
 }

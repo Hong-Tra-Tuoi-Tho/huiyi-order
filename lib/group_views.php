@@ -8,7 +8,7 @@ require_once __DIR__ . '/group_payment_views.php';
 function hyg_render_share(array $r): string
 {
   if (!hyg_host($r) || $r['status'] !== 'open') return '';
-  $expires = strtotime($r['expires_at'] . ' UTC');
+  $expires = strtotime($r['expires_at']);
   if ($expires === false || $expires <= time()) return '';
   $token = (string)($r['invite_token'] ?? '');
   if (!preg_match('/^[a-f0-9]{64}$/D', $token)) return '';
@@ -130,7 +130,7 @@ function hyg_render_room(array $r): string
   $m = hyg_member($r);
   $host = hyg_host($r);
   $paymentMembers = hyg_all('SELECT * FROM group_members WHERE room_id=? ORDER BY id', [$r['id']]);
-  $expired = ($r['status'] === 'open' && strtotime($r['expires_at'] . ' UTC') <= time()) || ($r['status'] === 'locked' && !hyg_room_payment_active($r, $paymentMembers));
+  $expired = ($r['status'] === 'open' && strtotime($r['expires_at']) <= time()) || ($r['status'] === 'locked' && !hyg_room_payment_active($r, $paymentMembers));
   $open = $r['status'] === 'open' && !$expired;
   $status = $expired ? 'expired' : $r['status'];
   $members = hyg_all('SELECT m.id,m.nickname,EXISTS(SELECT 1 FROM group_items i WHERE i.room_id=m.room_id AND i.member_id=m.id) AS ready FROM group_members m WHERE m.room_id=? ORDER BY m.id', [$r['id']]);
@@ -167,7 +167,7 @@ function hyg_render_room(array $r): string
   ob_start(); ?>
   <div id="hyg-room-live" data-revision="<?= e($r['revision']) ?>" data-state="<?= e($status) ?>">
     <!-- <div class="hyg-room-state">
-      <span class="hyg-status hyg-<?= e($status) ?>"><?= e(gt($status)) ?></span><?php if ($open): ?><span><?= e(gt('ready_count', ['ready' => $ready, 'total' => count($members)])) ?></span><?php endif; ?><?php if (in_array($r['status'], ['open', 'locked'], true)): ?><small><?= e(gt($r['status'] === 'locked' ? 'payment_deadline' : 'expires')) ?> <?= e(date('m/d H:i T', strtotime(($r['status'] === 'locked' ? ($r['payment_expires_at'] ?? $r['expires_at']) : $r['expires_at']) . ' UTC'))) ?></small><?php endif; ?>
+      <span class="hyg-status hyg-<?= e($status) ?>"><?= e(gt($status)) ?></span><?php if ($open): ?><span><?= e(gt('ready_count', ['ready' => $ready, 'total' => count($members)])) ?></span><?php endif; ?><?php if (in_array($r['status'], ['open', 'locked'], true)): ?><small><?= e(gt($r['status'] === 'locked' ? 'payment_deadline' : 'expires')) ?> <?= e(date('m/d H:i T', strtotime(($r['status'] === 'locked' ? ($r['payment_expires_at'] ?? $r['expires_at']) : $r['expires_at'])))) ?></small><?php endif; ?>
     </div> -->
     <?php if ($order): ?><section class="hyg-card hyg-sent">
         <h2><?= e(gt('submitted')) ?></h2><strong><?= e($order['order_no']) ?></strong>
