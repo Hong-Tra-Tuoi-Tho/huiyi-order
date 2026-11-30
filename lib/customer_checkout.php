@@ -11,7 +11,7 @@ function hcq_context(string $group = ''): string
 }
 function hcq_fields(): array
 {
-    return ['customer_name' => 100, 'phone' => 50, 'address' => 255, 'payment_method' => 16, 'invoice_required' => 1, 'invoice_company_name' => 200, 'invoice_tax_id' => 50, 'invoice_company_address' => 255, 'invoice_company_representative' => 120, 'invoice_company_phone' => 50, 'invoice_email' => 190, 'order_note' => 1000];
+    return ['customer_name' => 100, 'phone' => 50, 'address' => 255, 'street_address' => 255, 'province_code' => 10, 'province_name' => 100, 'ward_code' => 10, 'ward_name' => 100, 'payment_method' => 16, 'invoice_required' => 1, 'invoice_company_name' => 200, 'invoice_tax_id' => 50, 'invoice_company_address' => 255, 'invoice_company_representative' => 120, 'invoice_company_phone' => 50, 'invoice_email' => 190, 'order_note' => 1000];
 }
 function hcq_capture(string $context, array $input): array
 {

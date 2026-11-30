@@ -272,7 +272,64 @@ front_header(t('order_info'));
       <?php if ($groupCheckout): ?><input type="hidden" name="group_id" value="<?= e($groupCheckout['room']['public_id']) ?>"><input type="hidden" name="group_revision" value="<?= (int)$groupCheckout['room']['revision'] ?>"><input type="hidden" name="group_signature" value="<?= e($groupCheckout['room']['lock_signature']) ?>"><?php endif; ?>
       <label><?= e(t('customer_name')) ?><input name="customer_name" value="<?= e($values['customer_name']) ?>" required maxlength="100" autocomplete="name" <?= hcq_field_attrs($fieldErrors, 'customer_name') ?>><?= hcq_field_error($fieldErrors, 'customer_name') ?></label>
       <label><?= e(t('phone')) ?><input name="phone" value="<?= e($values['phone']) ?>" required maxlength="50" inputmode="tel" autocomplete="tel" <?= hcq_field_attrs($fieldErrors, 'phone') ?>><?= hcq_field_error($fieldErrors, 'phone') ?></label>
-      <label><?= e(t('delivery_address')) ?><textarea name="address" required maxlength="255" rows="3" autocomplete="street-address" <?= hcq_field_attrs($fieldErrors, 'address') ?>><?= e($values['address']) ?></textarea><?= hcq_field_error($fieldErrors, 'address') ?></label>
+      <div class="address-cascade" data-address-cascade data-json-url="<?= e(base_url('assets/data/vietnam-provinces.json')) ?>" role="group" aria-labelledby="addr-title">
+        <h3 class="addr-title" id="addr-title">
+          <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z" fill="#e5322d"/><circle cx="12" cy="10" r="2.6" fill="#fff"/></svg>
+          <?= e(t('delivery_address')) ?>
+        </h3>
+        <label class="addr-field">
+          <span class="addr-sr"><?= e(t('delivery_province')) ?></span>
+          <svg class="addr-ico addr-ico-building" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 21V4.5A1.5 1.5 0 0 1 6.5 3h7A1.5 1.5 0 0 1 15 4.5V21M15 10h3.5A1.5 1.5 0 0 1 20 11.5V21M3 21h18M8.5 7h3M8.5 11h3M8.5 15h3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <input type="text" data-province-input value="<?= e($values['province_name']) ?>" required autocomplete="off" placeholder="<?= e(t('delivery_province_ph')) ?>">
+          <svg class="addr-chevron" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <ul class="addr-list" data-province-list data-empty="<?= e(t('delivery_no_match')) ?>" role="listbox" hidden></ul>
+          <input type="hidden" name="province_name" data-province-name value="<?= e($values['province_name']) ?>">
+          <input type="hidden" name="province_code" data-province-code value="<?= e($values['province_code']) ?>">
+        </label>
+        <label class="addr-field">
+          <span class="addr-sr"><?= e(t('delivery_ward')) ?></span>
+          <svg class="addr-ico addr-ico-house" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 11 12 3.5 20.5 11M5.5 9.5V20h13V9.5M10 20v-5.5h4V20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <input type="text" data-ward-input value="<?= e($values['ward_name']) ?>" required autocomplete="off" disabled placeholder="<?= e(t('delivery_ward_ph')) ?>">
+          <svg class="addr-chevron" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <ul class="addr-list" data-ward-list data-empty="<?= e(t('delivery_no_match')) ?>" role="listbox" hidden></ul>
+          <input type="hidden" name="ward_name" data-ward-name value="<?= e($values['ward_name']) ?>">
+          <input type="hidden" name="ward_code" data-ward-code value="<?= e($values['ward_code']) ?>">
+        </label>
+        <label class="addr-field addr-street">
+          <span class="addr-sr"><?= e(t('delivery_street')) ?></span>
+          <svg class="addr-ico addr-ico-road" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 3 4 21M15 3l5 18M12 4v3M12 10v4M12 17v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <input type="text" name="street_address" data-street-input required maxlength="150" autocomplete="street-address" placeholder="<?= e(t('delivery_street')) ?>" value="<?= e($values['street_address'] !== '' ? $values['street_address'] : $values['address']) ?>" <?= hcq_field_attrs($fieldErrors, 'address') ?>><?= hcq_field_error($fieldErrors, 'address') ?>
+        </label>
+        <input type="hidden" name="address" data-address-full value="<?= e($values['address']) ?>">
+      </div>
+      <style>
+        /* Thẻ "Địa chỉ giao hàng": tỉnh + phường cùng hàng, số nhà / đường một hàng riêng; mỗi ô có icon đầu dòng */
+        .address-cascade{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:18px;background:#fff;border:1px solid #eceef2;border-radius:18px;box-shadow:0 6px 24px -12px rgba(20,24,40,.18)}
+        .address-cascade .addr-title{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin:0 0 4px;font-size:19px;font-weight:800;color:#1f2430}
+        .address-cascade .addr-field{position:relative;display:block;margin:0}
+        .address-cascade .addr-street{grid-column:1/-1}
+        .address-cascade .addr-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+        .address-cascade .addr-field input[type=text]{display:block;width:100%;min-height:54px;box-sizing:border-box;padding:0 40px 0 50px;border:1px solid #dfe3ea;border-radius:14px;background:#fff;font:inherit;font-size:16px;font-weight:600;color:#1f2430;box-shadow:0 1px 2px rgba(20,24,40,.04)}
+        .address-cascade .addr-street input[type=text]{padding-right:16px}
+        .address-cascade .addr-field input[type=text]::placeholder{font-weight:500;color:#9aa1b2}
+        .address-cascade .addr-field input[type=text]:focus{outline:0;border-color:#b3262d;box-shadow:0 0 0 3px rgba(179,38,45,.12)}
+        .address-cascade .addr-field input[type=text]:disabled{background:#f5f6f8;color:#9aa1b2;cursor:not-allowed}
+        .address-cascade .addr-ico{position:absolute;left:14px;top:27px;transform:translateY(-50%);pointer-events:none}
+        .address-cascade .addr-ico-building{color:#6b7fa3}
+        .address-cascade .addr-ico-house{color:#e5322d}
+        .address-cascade .addr-ico-road{color:#7a869a}
+        .address-cascade .addr-chevron{position:absolute;right:14px;top:27px;transform:translateY(-50%);color:#4a5068;pointer-events:none}
+        .addr-list{position:absolute;top:100%;left:0;right:0;z-index:30;max-height:240px;overflow:auto;margin:4px 0 0;padding:4px 0;list-style:none;background:#fff;border:1px solid var(--line,#ddd);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12);font-weight:400}
+        .addr-list[hidden]{display:none}
+        .addr-list li{padding:10px 14px;cursor:pointer;font-size:14px}
+        .addr-list li:hover{background:#f5efe6}
+        .addr-list li.addr-empty{color:#888;cursor:default}
+        .addr-list li.addr-empty:hover{background:none}
+        @media (max-width:520px){
+          .address-cascade{grid-template-columns:1fr;padding:14px}
+        }
+      </style>
+      <script src="<?= e(base_url('assets/js/checkout-address.js?v=1.0.0')) ?>" defer></script>
 
       <!-- Phương thức thanh toán nằm ngay dưới địa chỉ giao hàng: đơn nhóm (trừ chia tiền riêng) cũng chọn Chuyển khoản / Tiền mặt tại đây. -->
       <?php $groupChoosesPay = $groupPayment && $groupPayCode !== 'split'; ?>
