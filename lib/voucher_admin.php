@@ -620,7 +620,7 @@ function voucher_admin_error_text(string $code): string
         'voucher_admin_typedef_used' => 'Loại này đang có mã giảm giá dùng nên không chuyển về "Chờ IT" được.',
         'voucher_admin_typedef_no_logic' => 'Code chưa có cách tính cho mã này nên chưa bật được. IT cần viết logic trong lib/voucher.php (voucher_type_logic) trước.',
         'voucher_admin_typedef_status' => 'Trạng thái không hợp lệ.',
-        'voucher_admin_catalog_migrate' => 'Chưa chạy file lib/voucher_migrate_catalog_status.sql nên chưa đổi được trạng thái.',
+        'voucher_admin_catalog_migrate' => 'Bảng loại voucher chưa có cột trạng thái nên chưa đổi được trạng thái.',
         'voucher_admin_field_label' => 'Điều kiện cần có tên tiếng Việt; mỗi tên tối đa 120 ký tự.',
         'voucher_admin_field_unit' => 'Đơn vị không hợp lệ.',
         'voucher_admin_field_missing' => 'Không tìm thấy điều kiện, có thể đã bị xóa.',

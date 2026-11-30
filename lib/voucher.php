@@ -2,7 +2,7 @@
 
 /**
  * VOUCHER-TEMP: module mã giảm giá tạm, độc lập với hệ thống khuyến mãi cũ.
- * Bảng: vouchers, voucher_assignments, voucher_uses (xem lib/voucher_schema.sql).
+ * Bảng: vouchers, voucher_assignments, voucher_uses (tự tạo khi ứng dụng chạy, xem voucher_schema() và lib/voucher_schema.sql).
  *
  * Giao diện chính (sau này thay hướng khuyến mãi mới chỉ cần thay ruột các hàm này):
  *   voucher_validate()  kiểm tra mã và tính tiền giảm, không ghi DB
@@ -39,7 +39,51 @@ function voucher_enabled(): bool
     return setting('voucher_enabled', '0') === '1';
 }
 
-/** Đã chạy lib/voucher_schema.sql chưa. */
+/** Các bảng của module voucher, thứ tự tạo (bảng cha trước). Dùng để kiểm tra nhanh đã đủ chưa. */
+const VOUCHER_TABLES = [
+    'voucher_type', 'vouchers', 'voucher_rewards', 'voucher_uses', 'voucher_assignments',
+    'voucher_grant_fields', 'voucher_grant_rules', 'voucher_reward_grants', 'voucher_catalog_log',
+];
+
+/**
+ * Tự tạo bảng voucher khi ứng dụng chạy (giống ensure_*_schema của các module khác).
+ * Chạy lib/voucher_schema.sql: toàn câu CREATE TABLE IF NOT EXISTS / INSERT IGNORE nên chạy lại không hại gì.
+ * Đã đủ bảng thì chỉ tốn một câu truy vấn. Lỗi (thiếu quyền CREATE, thiếu bảng members/orders...) chỉ ghi log,
+ * không làm sập trang; voucher_tables_ready() sẽ trả false và tính năng voucher tự tắt.
+ * Sửa cấu trúc về sau: sửa voucher_schema.sql cho DB mới VÀ thêm bước nâng cấp ở đây cho DB đã có bảng.
+ */
+function voucher_schema(): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    try {
+        $in = "'" . implode("','", VOUCHER_TABLES) . "'";
+        $have = (int)db()->query(
+            "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ($in)"
+        )->fetchColumn();
+        if ($have === count(VOUCHER_TABLES)) {
+            return;
+        }
+        $sql = (string)file_get_contents(__DIR__ . '/voucher_schema.sql');
+        // Bỏ chú thích "-- ..." (cả cuối dòng) rồi tách từng câu lệnh theo dấu ;
+        $sql = preg_replace('/--[^
+]*/', '', $sql);
+        foreach (explode(';', $sql) as $statement) {
+            $statement = trim($statement);
+            if ($statement === '') {
+                continue;
+            }
+            db()->exec($statement);
+        }
+    } catch (Throwable $e) {
+        error_log('voucher_schema: ' . $e->getMessage());
+    }
+}
+
+/** Đã đủ các bảng voucher chưa (voucher_schema() tự tạo). */
 function voucher_tables_ready(): bool
 {
     static $ready = null;
@@ -105,7 +149,7 @@ function voucher_type_logic(): array
     ];
 }
 
-/** Bảng voucher_type đã có chưa (chạy lib/voucher_migrate_rename_type.sql). */
+/** Bảng voucher_type đã có chưa. */
 function voucher_type_table_ready(): bool
 {
     static $ready = null;
@@ -116,7 +160,7 @@ function voucher_type_table_ready(): bool
     return $ready;
 }
 
-/** Đã chạy lib/voucher_migrate_catalog_status.sql chưa (cột status + bảng nhật ký). */
+/** Bảng voucher_type đã có cột status và bảng nhật ký chưa. */
 function voucher_catalog_ready(): bool
 {
     static $ready = null;
@@ -161,7 +205,7 @@ function voucher_types(): array
     if ($cache === null) {
         $cache = [];
         if (voucher_type_table_ready()) {
-            // Chưa chạy voucher_migrate_catalog_status.sql thì coi mọi loại là active để trang vẫn chạy như cũ.
+            // Chưa có cột status (DB cũ chưa nâng cấp) thì coi mọi loại là active để trang vẫn chạy như cũ.
             $statusSql = voucher_catalog_ready()
                 ? 'd.status, d.admin_id, d.updated_at, (SELECT a.username FROM admins a WHERE a.id = d.admin_id) AS admin_name'
                 : "'active' AS status, NULL AS admin_id, NULL AS updated_at, NULL AS admin_name";
