@@ -3,12 +3,9 @@
 -- Yêu cầu: bảng members và orders đã tồn tại (id là BIGINT UNSIGNED). MySQL >= 8.0.16 để CHECK có hiệu lực.
 -- Mọi DATETIME lưu theo giờ Việt Nam (lib/db.php đặt time_zone +07:00).
 --
--- DB mới: chỉ chạy file này, KHÔNG chạy các voucher_migrate_*.sql (chúng chỉ để nâng cấp DB đã có bảng cũ và sẽ lỗi nếu chạy trên DB mới).
--- DB cũ: chạy các voucher_migrate_*.sql còn thiếu theo thứ tự: types, rewards, audience, stackable, grant, type_defs, reward_grants,
---   type_labels, drop_value_label, rename_type, buy_qty, drop_assign_expires, grant_fields_slim, drop_ipos, drop_preset_key,
---   drop_field_key, grant_field_key, rule_op_enum, rule_columns, rule_drop_sort, reward_drop_sort, uses_drop_time, uses_status,
---   type_drop_active, type_drop_created, assign_created, rule_unique, assign_drop_expired, wallet_token, use_snapshot, end_at_null, catalog_status.
--- Sửa cấu trúc về sau: thêm file migrate mới VÀ sửa lại file này cho khớp.
+-- Tự chạy khi ứng dụng khởi động (voucher_schema() ở lib/voucher.php) nếu thiếu bảng; toàn CREATE TABLE IF NOT EXISTS / INSERT IGNORE nên chạy lại an toàn.
+-- Không còn file voucher_migrate_*.sql. Sửa cấu trúc về sau: sửa file này cho DB mới VÀ thêm bước nâng cấp (ALTER có kiểm tra) trong voucher_schema() cho DB đã có bảng.
+-- Lưu ý: không đặt dấu ; trong chú thích hoặc chuỗi vì voucher_schema() tách câu lệnh theo dấu ;.
 
 -- Loại voucher. Cách tính của từng khóa nằm trong code (voucher_type_logic() ở lib/voucher.php); khóa chưa có logic hiện "Chưa có logic".
 CREATE TABLE IF NOT EXISTS voucher_type (

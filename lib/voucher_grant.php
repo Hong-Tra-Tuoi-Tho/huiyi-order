@@ -3,7 +3,7 @@
 /**
  * VOUCHER-TEMP: phát mã "Chỉ khách được tặng" (audience = assigned) theo điều kiện tài khoản.
  * Bảng: voucher_grant_fields (danh mục điều kiện), voucher_grant_rules (điều kiện của từng mã),
- *       vouchers.grant_match / grant_mode. Xem lib/voucher_migrate_grant_field_key.sql.
+ *       vouchers.grant_match / grant_mode. Xem lib/voucher_schema.sql.
  * Mã phát ra dùng chung thời gian hiệu lực của mã (start_at / end_at), không có hạn riêng từng khách.
  *
  * Danh mục điều kiện:
@@ -125,7 +125,7 @@ function voucher_grant_fields(bool $readyOnly = true): array
     if (!voucher_grant_ready()) {
         return [];
     }
-    // Chưa chạy voucher_migrate_catalog_status.sql thì coi mọi điều kiện là active để trang vẫn chạy như cũ.
+    // Chưa có cột status (DB cũ chưa nâng cấp) thì coi mọi điều kiện là active để trang vẫn chạy như cũ.
     $statusSql = voucher_catalog_ready()
         ? 'f.status, f.admin_id, f.updated_at, (SELECT a.username FROM admins a WHERE a.id = f.admin_id) AS admin_name'
         : "'active' AS status, NULL AS admin_id, NULL AS updated_at, NULL AS admin_name";

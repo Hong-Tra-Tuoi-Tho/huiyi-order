@@ -242,7 +242,7 @@ admin_header('Mã giảm giá');
 
 <?php if (!$ready): ?>
     <div class="alert danger" role="alert">
-        Chưa có bảng voucher trong DB. Hãy chạy file <code>lib/voucher_schema.sql</code> rồi tải lại trang.
+        Chưa tạo được bảng voucher (ứng dụng tự tạo khi chạy). Xem log lỗi PHP dòng <code>voucher_schema</code>: thường do tài khoản DB thiếu quyền CREATE hoặc chưa có bảng members/orders.
     </div>
 <?php else: ?>
 
@@ -784,7 +784,7 @@ admin_header('Mã giảm giá');
         <h2>Loại voucher</h2>
         <p class="field-hint">MKT thêm loại mới ở form bên dưới (trạng thái <strong>Chờ IT</strong>). IT viết cách tính trong code rồi bấm <strong>Bật</strong>; chỉ loại <strong>Hoạt động</strong> mới có trong ô "Loại voucher" khi tạo mã. Không có chức năng xóa. Mọi thay đổi được ghi nhật ký.</p>
         <?php if (!voucher_type_table_ready()): ?>
-            <div class="alert danger" role="alert">Chưa có bảng loại voucher. Hãy chạy các file <code>lib/voucher_migrate_*.sql</code> theo thứ tự (xem đầu file <code>voucher_schema.sql</code>) rồi tải lại trang.</div>
+            <div class="alert danger" role="alert">Chưa có bảng loại voucher. Xem log lỗi PHP dòng <code>voucher_schema</code>.</div>
         <?php else: ?>
             <div class="table-wrap">
                 <table>
@@ -894,7 +894,7 @@ admin_header('Mã giảm giá');
         <h2>Danh mục điều kiện nhận mã</h2>
         <p class="field-hint">Các điều kiện hiện trong ô chọn khi tạo mã "Chỉ khách được tặng". Điều kiện mới do IT thêm cùng code (trạng thái <strong>Chờ IT</strong>); viết xong cách tính trong code thì bấm <strong>Bật</strong>. Chỉ điều kiện <strong>Hoạt động</strong> mới chọn được. Không có chức năng xóa.</p>
         <?php if (!$grantReady): ?>
-            <div class="alert danger" role="alert">Chưa có bảng điều kiện. Hãy chạy các file <code>lib/voucher_migrate_grant*.sql</code> rồi tải lại trang.</div>
+            <div class="alert danger" role="alert">Chưa có bảng điều kiện. Xem log lỗi PHP dòng <code>voucher_schema</code>.</div>
         <?php else: ?>
             <div class="table-wrap">
                 <table>
