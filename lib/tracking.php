@@ -4,11 +4,11 @@
  *
  * - 2 bảng: app_tracking_events (log thô) và tracking_daily_stats (thống kê ngày).
  * - Cấu hình nằm ở settings.tracking_config (JSON), không set cứng theo chức năng.
- * - Mốc thời gian lưu UTC. "Ngày" thống kê tính theo giờ Việt Nam (UTC+7).
+ * - Mốc thời gian lưu giờ Việt Nam (UTC+7). "Ngày" thống kê tính theo giờ Việt Nam (UTC+7).
  * - Sau mỗi lô event, các dòng thống kê bị ảnh hưởng được đếm lại từ log thô (không cần cron để tổng hợp).
  */
 
-const HTK_VN_OFFSET = 25200; // UTC+7, giây
+
 const HTK_MAX_BATCH = 100;
 const HTK_MAX_AGE_SECONDS = 604800; // event cũ hơn 7 ngày bị coi như vừa phát sinh
 
@@ -491,7 +491,7 @@ function htk_session_member_id(): ?int
 // Ghi log
 // ---------------------------------------------------------------------------
 
-/** Chuyển mili-giây từ web thành DATETIME(3) UTC; ngoài khoảng hợp lý thì dùng giờ server. */
+/** Chuyển mili-giây từ web thành DATETIME(3) giờ Việt Nam; ngoài khoảng hợp lý thì dùng giờ server. */
 function htk_time_string($millis, float $now): string
 {
     $seconds = $now;
@@ -506,7 +506,7 @@ function htk_time_string($millis, float $now): string
     if ($ms > 999) {
         $ms = 999;
     }
-    return gmdate('Y-m-d H:i:s', $whole) . '.' . str_pad((string)$ms, 3, '0', STR_PAD_LEFT);
+    return date('Y-m-d H:i:s', $whole) . '.' . str_pad((string)$ms, 3, '0', STR_PAD_LEFT);
 }
 
 /**
@@ -595,7 +595,7 @@ function htk_ingest(string $deviceHex, array $events): array
     // Giới hạn số event của một thiết bị trong 1 phút.
     $limit = $config['max_events_per_device_per_min'];
     $st = db()->prepare('SELECT COUNT(*) FROM app_tracking_events WHERE device_id=? AND occurred_at>=?');
-    $st->execute([hex2bin($deviceHex), gmdate('Y-m-d H:i:s', (int)$now - 60)]);
+    $st->execute([hex2bin($deviceHex), date('Y-m-d H:i:s', (int)$now - 60)]);
     $room = max(0, $limit - (int)$st->fetchColumn());
     if ($room < count($rows)) {
         $rows = array_slice($rows, 0, $room);
@@ -606,10 +606,10 @@ function htk_ingest(string $deviceHex, array $events): array
     return $handled;
 }
 
-/** Giây (có phần lẻ) của mốc 'Y-m-d H:i:s.v' UTC. */
+/** Giây (có phần lẻ) của mốc 'Y-m-d H:i:s.v' giờ Việt Nam. */
 function htk_time_float(string $utc): float
 {
-    return strtotime(substr($utc, 0, 19) . ' UTC') + (int)substr($utc, 20, 3) / 1000;
+    return strtotime(substr($utc, 0, 19)) + (int)substr($utc, 20, 3) / 1000;
 }
 
 /**
@@ -631,7 +631,7 @@ function htk_drop_repeats(string $deviceHex, array $rows, int $window): array
         $windows[$rule['kind'] === 'view' ? '1|' . $rule['url'] . '|' : '2|' . $rule['url'] . '|' . $rule['code']] = $effective;
         $widest = max($widest, $effective);
     }
-    $since = gmdate('Y-m-d H:i:s', (int)htk_time_float($rows[0]['at']) - $widest);
+    $since = date('Y-m-d H:i:s', (int)htk_time_float($rows[0]['at']) - $widest);
     $st = db()->prepare('SELECT event_type,page_code,action_code,MAX(occurred_at) AS last_at FROM app_tracking_events
         WHERE device_id=? AND occurred_at>=? GROUP BY event_type,page_code,action_code');
     $st->execute([hex2bin($deviceHex), $since]);
@@ -685,18 +685,18 @@ function htk_insert_rows(string $deviceHex, ?int $memberId, array $rows): array
     return $keys;
 }
 
-/** Ngày Việt Nam của một mốc UTC dạng 'Y-m-d H:i:s.v'. */
+/** Ngày Việt Nam của một mốc dạng 'Y-m-d H:i:s.v'. */
 function htk_stat_date(string $utc): string
 {
-    $time = strtotime(substr($utc, 0, 19) . ' UTC');
-    return gmdate('Y-m-d', $time + HTK_VN_OFFSET);
+    $time = strtotime(substr($utc, 0, 19));
+    return date('Y-m-d', $time);
 }
 
-/** Khoảng UTC [từ, đến) của một ngày Việt Nam. */
+/** Khoảng [từ, đến) của một ngày Việt Nam. */
 function htk_day_bounds(string $date): array
 {
-    $start = strtotime($date . ' 00:00:00 UTC') - HTK_VN_OFFSET;
-    return [gmdate('Y-m-d H:i:s', $start), gmdate('Y-m-d H:i:s', $start + 86400)];
+    $start = strtotime($date . ' 00:00:00');
+    return [date('Y-m-d H:i:s', $start), date('Y-m-d H:i:s', $start + 86400)];
 }
 
 /** Đếm lại một dòng thống kê từ log thô rồi ghi đè. */
@@ -764,7 +764,7 @@ function htk_server_event(string $kind, ?int $memberId = null, string $groupId =
 function htk_cleanup(): int
 {
     $days = htk_config()['retention_days'];
-    $cut = gmdate('Y-m-d H:i:s', time() - $days * 86400);
+    $cut = date('Y-m-d H:i:s', time() - $days * 86400);
     $total = 0;
     do {
         $st = db()->prepare('DELETE FROM app_tracking_events WHERE occurred_at<? LIMIT 5000');
@@ -772,14 +772,14 @@ function htk_cleanup(): int
         $count = $st->rowCount();
         $total += $count;
     } while ($count === 5000);
-    set_setting('tracking_last_cleanup', gmdate('Y-m-d'));
+    set_setting('tracking_last_cleanup', date('Y-m-d'));
     return $total;
 }
 
 /** Dọn tối đa một lần mỗi ngày khi admin mở dashboard (dự phòng nếu chưa cài cron). */
 function htk_cleanup_daily(): void
 {
-    if (setting('tracking_last_cleanup') !== gmdate('Y-m-d')) {
+    if (setting('tracking_last_cleanup') !== date('Y-m-d')) {
         htk_cleanup();
     }
 }
@@ -984,11 +984,11 @@ function htk_lookup(string $deviceHex, int $memberId, int $limit = 50): array
     return [];
 }
 
-/** Giờ UTC trong DB → giờ Việt Nam để hiển thị. */
+/** Giờ trong DB (đã là giờ Việt Nam) để hiển thị. */
 function htk_vn_time(string $utc): string
 {
-    $time = strtotime(substr($utc, 0, 19) . ' UTC');
-    return gmdate('d/m/Y H:i:s', $time + HTK_VN_OFFSET);
+    $time = strtotime(substr($utc, 0, 19));
+    return date('d/m/Y H:i:s', $time);
 }
 
 /** Cấu hình truyền cho tracker.js: chỉ gồm các quy tắc áp dụng cho trang đang mở. */

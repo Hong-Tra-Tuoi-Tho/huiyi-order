@@ -198,7 +198,7 @@ function hymg_request(string $action,array $data=[]): array {
                 // A 0đ prize has no coupon; a marker ties its board to the checkout session so it is not cleared as an old board.
                 $marker=(string)($reward['coupon_code']??'');if($marker==='')$marker='ZERO-'.strtoupper(bin2hex(random_bytes(6)));
                 hcgs_record_play_locked($token,$marker);
-                $statement=$pdo->prepare('UPDATE game_matching_boards SET coupon_code=?,coupon_amount=?,reward_json=?,awarded_at=UTC_TIMESTAMP() WHERE wallet_token=? AND awarded_at IS NULL');
+                $statement=$pdo->prepare('UPDATE game_matching_boards SET coupon_code=?,coupon_amount=?,reward_json=?,awarded_at=NOW() WHERE wallet_token=? AND awarded_at IS NULL');
                 $statement->execute([$marker,(float)($reward['coupon_amount']??0),json_encode($reward,JSON_THROW_ON_ERROR),$token]);
                 if($statement->rowCount()!==1)throw new RuntimeException('minigame_award_marker_failed');
                 $row['coupon_code']=$reward['coupon_code']??'';$row['coupon_amount']=(float)($reward['coupon_amount']??0);

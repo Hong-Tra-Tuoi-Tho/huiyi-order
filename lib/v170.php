@@ -228,7 +228,7 @@ function available_game_coupons(?string $token=null): array {
     $token=$token??customer_game_wallet_token(false);
     if($token===''||!hym_reward_wallet_accessible($token)) return [];
     try{
-        $sql=function_exists('hgr_coupon_record')?"SELECT c.id,c.code,c.coupon_type,c.amount,c.used_order_id,c.used_at,c.created_at,d.reward_json,d.expires_at FROM customer_coupons c LEFT JOIN game_coupon_details d ON d.coupon_id=c.id WHERE c.wallet_token=? AND c.used_order_id IS NULL AND (c.coupon_type<>'game_reward' OR d.expires_at>UTC_TIMESTAMP()) ORDER BY c.id DESC":"SELECT id,code,coupon_type,amount,used_order_id,used_at,created_at FROM customer_coupons WHERE wallet_token=? AND used_order_id IS NULL ORDER BY id DESC";
+        $sql=function_exists('hgr_coupon_record')?"SELECT c.id,c.code,c.coupon_type,c.amount,c.used_order_id,c.used_at,c.created_at,d.reward_json,d.expires_at FROM customer_coupons c LEFT JOIN game_coupon_details d ON d.coupon_id=c.id WHERE c.wallet_token=? AND c.used_order_id IS NULL AND (c.coupon_type<>'game_reward' OR d.expires_at>NOW()) ORDER BY c.id DESC":"SELECT id,code,coupon_type,amount,used_order_id,used_at,created_at FROM customer_coupons WHERE wallet_token=? AND used_order_id IS NULL ORDER BY id DESC";
         $st=db()->prepare($sql);
         $st->execute([$token]);
         $rows=$st->fetchAll();foreach($rows as &$row)if($row['coupon_type']==='game_reward')$row['reward']=json_decode($row['reward_json']??'',true);unset($row);return $rows;
@@ -268,7 +268,7 @@ function mark_customer_coupon_used(string $code,int $orderId): bool {
     try{
         if($own)$pdo->beginTransaction();
         if(!hym_reward_wallet_accessible($token,true)){if($own)$pdo->rollBack();return false;}
-        $sql=function_exists('hgr_coupon_record')?"UPDATE customer_coupons c LEFT JOIN game_coupon_details d ON d.coupon_id=c.id SET c.used_order_id=?,c.used_at=NOW() WHERE c.code=? AND c.wallet_token=? AND c.used_order_id IS NULL AND (c.coupon_type<>'game_reward' OR d.expires_at>UTC_TIMESTAMP())":'UPDATE customer_coupons SET used_order_id=?,used_at=NOW() WHERE code=? AND wallet_token=? AND used_order_id IS NULL';
+        $sql=function_exists('hgr_coupon_record')?"UPDATE customer_coupons c LEFT JOIN game_coupon_details d ON d.coupon_id=c.id SET c.used_order_id=?,c.used_at=NOW() WHERE c.code=? AND c.wallet_token=? AND c.used_order_id IS NULL AND (c.coupon_type<>'game_reward' OR d.expires_at>NOW())":'UPDATE customer_coupons SET used_order_id=?,used_at=NOW() WHERE code=? AND wallet_token=? AND used_order_id IS NULL';
         $st=$pdo->prepare($sql);
         $st->execute([$orderId,strtoupper(trim($code)),$token]);
         $used=$st->rowCount()===1;if($own)$pdo->commit();return $used;

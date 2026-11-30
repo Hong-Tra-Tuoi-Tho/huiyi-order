@@ -99,7 +99,7 @@ foreach (['>='=>[$dateFrom,''],'<'=>[$dateTo,'+1 day']] as $op=>[$day,$shift]) {
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$day)) continue;
     $date=DateTimeImmutable::createFromFormat('!Y-m-d',$day,new DateTimeZone('Asia/Ho_Chi_Minh'));
     if (!$date||$date->format('Y-m-d')!==$day) continue;
-    $where[]='m.created_at'.$op.'?';$args[]=($shift?$date->modify($shift):$date)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+    $where[]='m.created_at'.$op.'?';$args[]=($shift?$date->modify($shift):$date)->setTimezone(new DateTimeZone('Asia/Ho_Chi_Minh'))->format('Y-m-d H:i:s');
 }
 // Một dòng / thành viên: người giới thiệu, số cấp dưới, đơn website, hồ sơ iPOS, lần cập nhật iPOS.
 $listSql="SELECT m.id,m.phone,m.display_name,m.delivery_address,m.phone_verified_at,m.created_at,m.parent_id,m.points_balance,
@@ -120,7 +120,7 @@ $listUrl=function(array $overrides=[]):string{
 $memberDate=static function($value): string {
     if (!$value) return ma('unknown');
     try {
-        return (new DateTimeImmutable((string)$value,new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('Asia/Ho_Chi_Minh'))->format('Y-m-d H:i');
+        return (new DateTimeImmutable((string)$value,new DateTimeZone('Asia/Ho_Chi_Minh')))->setTimezone(new DateTimeZone('Asia/Ho_Chi_Minh'))->format('Y-m-d H:i');
     } catch(Throwable $exception) { return ma('unknown'); }
 };
 $parentLabel=fn(array $m):string=>$m['parent_id']?trim(($m['parent_name']?:'#'.$m['parent_id']).($m['parent_phone']?' · '.$m['parent_phone']:'')):ma('ml_none');

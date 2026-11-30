@@ -185,7 +185,7 @@ function hyg_room_payment_active(array $room, array $members = []): bool
 {
     if (($room['status'] ?? 'locked') !== 'locked') return false;
     $deadline = $room['payment_expires_at'] ?? $room['expires_at'] ?? null;
-    return $deadline === null || strtotime($deadline . ' UTC') > time() || hyg_room_has_payment_work($members);
+    return $deadline === null || strtotime($deadline) > time() || hyg_room_has_payment_work($members);
 }
 /** Apply reports and host approvals to frozen liabilities; covered people follow their actual payer. */
 function hyg_overlay_payment_reports(array $summary, array $members, array $room = []): array
@@ -199,7 +199,7 @@ function hyg_overlay_payment_reports(array $summary, array $members, array $room
     $summary['has_requested'] = false;
     $summary['required_payers'] = 0;
     $summary['confirmed_payers'] = 0;
-    $active = ($room['status'] ?? 'locked') === 'locked' ? hyg_room_payment_active($room, $members) : (($room['status'] ?? 'open') === 'open' && (!isset($room['expires_at']) || strtotime($room['expires_at'] . ' UTC') > time()));
+    $active = ($room['status'] ?? 'locked') === 'locked' ? hyg_room_payment_active($room, $members) : (($room['status'] ?? 'open') === 'open' && (!isset($room['expires_at']) || strtotime($room['expires_at']) > time()));
     $locked = $active && ($room['status'] ?? 'locked') === 'locked' && !empty($summary['frozen']) && !$summary['legacy'] && $protocol >= 2;
     foreach ($members as $member) {
         $id = (int)$member['id'];

@@ -2794,6 +2794,8 @@ tbody tr:hover {
 }
 .cart-summary.detailed {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
   gap: 10px;
 }
 .cart-summary.detailed > div,

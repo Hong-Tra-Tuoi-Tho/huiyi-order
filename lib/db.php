@@ -8,5 +8,7 @@ function db(): PDO {
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES => false,
     ]);
+    // Toàn app dùng giờ Việt Nam (UTC+7): NOW() và DEFAULT CURRENT_TIMESTAMP đều ra giờ VN, không phụ thuộc múi giờ máy chủ MySQL.
+    $pdo->exec("SET time_zone = '+07:00'");
     return $pdo;
 }

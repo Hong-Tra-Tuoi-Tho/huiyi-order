@@ -239,10 +239,10 @@ function hgr_issue_reward_locked(string $token, ?array $pool = null): array
     } while ((int)$st->fetchColumn() > 0);
     db()->prepare("INSERT INTO customer_coupons(wallet_token,code,coupon_type,amount) VALUES(?,?,'game_reward',?)")->execute([$token, $code, $reward['amount']]);
     $couponId = (int)db()->lastInsertId();
-    $expires = gmdate('Y-m-d H:i:s', time() + $reward['valid_days'] * 86400);
+    $expires = date('Y-m-d H:i:s', time() + $reward['valid_days'] * 86400);
     $reward['coupon_code'] = $code;
     $reward['coupon_amount'] = $reward['amount'];
-    $reward['expires_at'] = str_replace(' ', 'T', $expires) . 'Z';
+    $reward['expires_at'] = str_replace(' ', 'T', $expires) . '+07:00';
     db()->prepare('INSERT INTO game_coupon_details(coupon_id,reward_json,expires_at) VALUES(?,?,?)')->execute([$couponId, json_encode($reward, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $expires]);
     return $reward;
 }
@@ -250,7 +250,7 @@ function hgr_coupon_record(array $row): ?array
 {
     if (($row['coupon_type'] ?? '') !== 'game_reward') return ['code' => $row['code'], 'type' => $row['coupon_type'], 'amount' => (float)$row['amount'], 'source' => 'game'];
     $details = hym_reward_one('SELECT reward_json,expires_at FROM game_coupon_details WHERE coupon_id=?', [(int)$row['id']]);
-    if (!$details || strtotime($details['expires_at'] . ' UTC') <= time()) return null;
+    if (!$details || strtotime($details['expires_at']) <= time()) return null;
     $reward = json_decode($details['reward_json'], true);
     if (!is_array($reward)) return null;
     return ['code' => $row['code'], 'type' => 'game_reward', 'amount' => (float)$row['amount'], 'source' => 'game', 'reward' => $reward];
@@ -295,7 +295,7 @@ function hgr_odds_html(array $prizes): string
 }
 function hgr_expiry(string $utc): string
 {
-    return (new DateTimeImmutable($utc, new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('Asia/Ho_Chi_Minh'))->format('Y-m-d H:i') . ' (UTC+7)';
+    return (new DateTimeImmutable($utc, new DateTimeZone('Asia/Ho_Chi_Minh')))->setTimezone(new DateTimeZone('Asia/Ho_Chi_Minh'))->format('Y-m-d H:i') . ' (UTC+7)';
 }
 /** Pure cart calculation. Every gift item is free (gift_qty each) on top of the minimum paid cups. */
 function hgr_calculate(array $cart, array $record, array $result, ?array $giftLineKeys = null): array

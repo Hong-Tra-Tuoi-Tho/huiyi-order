@@ -359,3 +359,103 @@ window.addEventListener('pageshow', () => {
     window.addEventListener('resize', setHeight);
   }
 })();
+
+// Translate the browser's built-in form validation bubbles ("Please fill out this field.") into the page language.
+// The browser uses its own UI language, so the text is set here from <html lang>. Fields that already carry their own
+// custom message (checkout address, admin forms) are left alone.
+(function () {
+  const lang = (document.documentElement.lang || 'vi').toLowerCase();
+  const key = lang.indexOf('zh') === 0 ? 'zh' : (lang.indexOf('en') === 0 ? 'en' : 'vi');
+  const messages = {
+    vi: {
+      missing: 'Vui lòng điền vào trường này.',
+      select: 'Vui lòng chọn một mục trong danh sách.',
+      checkbox: 'Vui lòng tích vào ô này nếu bạn muốn tiếp tục.',
+      radio: 'Vui lòng chọn một trong các tùy chọn.',
+      file: 'Vui lòng chọn một tệp.',
+      email: 'Vui lòng nhập địa chỉ email hợp lệ.',
+      url: 'Vui lòng nhập địa chỉ URL hợp lệ.',
+      pattern: 'Vui lòng nhập đúng định dạng yêu cầu.',
+      short: (n) => 'Vui lòng nhập tối thiểu ' + n + ' ký tự.',
+      long: (n) => 'Vui lòng nhập tối đa ' + n + ' ký tự.',
+      min: (n) => 'Giá trị phải lớn hơn hoặc bằng ' + n + '.',
+      max: (n) => 'Giá trị phải nhỏ hơn hoặc bằng ' + n + '.',
+      step: 'Vui lòng nhập một giá trị hợp lệ.',
+      bad: 'Vui lòng nhập một giá trị hợp lệ.'
+    },
+    en: {
+      missing: 'Please fill out this field.',
+      select: 'Please select an item in the list.',
+      checkbox: 'Please check this box if you want to proceed.',
+      radio: 'Please select one of these options.',
+      file: 'Please select a file.',
+      email: 'Please enter a valid email address.',
+      url: 'Please enter a valid URL.',
+      pattern: 'Please match the requested format.',
+      short: (n) => 'Please enter at least ' + n + ' characters.',
+      long: (n) => 'Please enter at most ' + n + ' characters.',
+      min: (n) => 'Value must be greater than or equal to ' + n + '.',
+      max: (n) => 'Value must be less than or equal to ' + n + '.',
+      step: 'Please enter a valid value.',
+      bad: 'Please enter a valid value.'
+    },
+    zh: {
+      missing: '請填寫此欄位。',
+      select: '請從清單中選擇一個項目。',
+      checkbox: '若要繼續，請勾選此方塊。',
+      radio: '請選擇其中一個選項。',
+      file: '請選擇檔案。',
+      email: '請輸入有效的電子郵件地址。',
+      url: '請輸入有效的網址。',
+      pattern: '請符合要求的格式。',
+      short: (n) => '請至少輸入 ' + n + ' 個字元。',
+      long: (n) => '請最多輸入 ' + n + ' 個字元。',
+      min: (n) => '數值必須大於或等於 ' + n + '。',
+      max: (n) => '數值必須小於或等於 ' + n + '。',
+      step: '請輸入有效的數值。',
+      bad: '請輸入有效的數值。'
+    }
+  }[key];
+
+  function textFor(field) {
+    const v = field.validity;
+    if (v.valueMissing) {
+      if (field.type === 'checkbox') return messages.checkbox;
+      if (field.type === 'radio') return messages.radio;
+      if (field.type === 'file') return messages.file;
+      if (field.tagName === 'SELECT') return messages.select;
+      return messages.missing;
+    }
+    if (v.typeMismatch) return field.type === 'email' ? messages.email : (field.type === 'url' ? messages.url : messages.bad);
+    if (v.patternMismatch) return field.title || messages.pattern;
+    if (v.tooShort) return messages.short(field.minLength);
+    if (v.tooLong) return messages.long(field.maxLength);
+    if (v.rangeUnderflow) return messages.min(field.min);
+    if (v.rangeOverflow) return messages.max(field.max);
+    if (v.stepMismatch) return messages.step;
+    if (v.badInput) return messages.bad;
+    return '';
+  }
+
+  function clear(event) {
+    const field = event.target;
+    if (field && field.dataset && field.dataset.i18nInvalid === '1') {
+      delete field.dataset.i18nInvalid;
+      field.setCustomValidity('');
+    }
+  }
+
+  document.addEventListener('invalid', function (event) {
+    const field = event.target;
+    if (!field || !field.validity || !field.setCustomValidity) return;
+    // Drop our own earlier message first so the live validity state is re-read.
+    clear(event);
+    if (field.validity.customError) return;
+    const text = textFor(field);
+    if (!text) return;
+    field.setCustomValidity(text);
+    field.dataset.i18nInvalid = '1';
+  }, true);
+  document.addEventListener('input', clear, true);
+  document.addEventListener('change', clear, true);
+})();

@@ -34,6 +34,7 @@ function has_navigation(): array {
   ['combos.php','套餐管理','Combo','Combos','combo',['combos.php','combo_edit.php']],
   ['profiles.php','甜度冰量','Đá & đường','Ice & sugar','profiles',['profiles.php']],
   ['game.php','小遊戲','Mini Game','Mini Game','game',['game.php']],
+  ['vouchers.php','優惠碼','Mã giảm giá','Vouchers','combo',['vouchers.php']], // VOUCHER-TEMP
   ['banners.php','首頁橫幅','Banner','Banners','image',['banners.php']]]],
  ['門市與會員','Chi nhánh & thành viên','Stores & members',[
   ['stores.php','門市管理','Chi nhánh','Stores','store',['stores.php']],

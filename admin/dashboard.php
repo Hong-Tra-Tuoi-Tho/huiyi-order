@@ -132,18 +132,18 @@ $config = htk_config();
 // ---------------------------------------------------------------------------
 // Khoảng ngày (mặc định 7 ngày gần nhất theo giờ Việt Nam)
 // ---------------------------------------------------------------------------
-$today = gmdate('Y-m-d', time() + HTK_VN_OFFSET);
+$today = date('Y-m-d', time());
 function dash_date($value, string $default): string
 {
     return is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) && strtotime($value) !== false ? $value : $default;
 }
 $to = dash_date($_GET['to'] ?? null, $today);
-$from = dash_date($_GET['from'] ?? null, gmdate('Y-m-d', strtotime($to . ' UTC') - 6 * 86400));
+$from = dash_date($_GET['from'] ?? null, date('Y-m-d', strtotime($to . '') - 6 * 86400));
 if ($from > $to) {
     [$from, $to] = [$to, $from];
 }
-if ((strtotime($to . ' UTC') - strtotime($from . ' UTC')) > 365 * 86400) {
-    $from = gmdate('Y-m-d', strtotime($to . ' UTC') - 365 * 86400);
+if ((strtotime($to . '') - strtotime($from . '')) > 365 * 86400) {
+    $from = date('Y-m-d', strtotime($to . '') - 365 * 86400);
 }
 
 $lookupDevice = strtolower(trim((string)($_GET['device'] ?? '')));
@@ -178,14 +178,14 @@ if (($_GET['export'] ?? '') === 'detail' && $dataError === '') {
         ['Loại', 'Trang / chức năng', 'Lượt'],
         $exportRows,
         [2],
-        ['Chi tiết theo trang / chức năng', 'Từ ngày ' . $from . ' đến ngày ' . $to . ' (giờ Việt Nam)', 'Xuất lúc ' . gmdate('Y-m-d H:i', time() + HTK_VN_OFFSET) . ' · {count} dòng']
+        ['Chi tiết theo trang / chức năng', 'Từ ngày ' . $from . ' đến ngày ' . $to . ' (giờ Việt Nam)', 'Xuất lúc ' . date('Y-m-d H:i', time()) . ' · {count} dòng']
     );
 }
 
 // Xuất Excel danh sách thao tác ghi log đang lưu trong cấu hình.
 if (($_GET['export'] ?? '') === 'config' && ($_GET['format'] ?? '') === 'json') {
     header('Content-Type: application/json; charset=utf-8');
-    header('Content-Disposition: attachment; filename="cau-hinh-ghi-log-' . gmdate('Ymd-His', time() + HTK_VN_OFFSET) . '.json"');
+    header('Content-Disposition: attachment; filename="cau-hinh-ghi-log-' . date('Ymd-His', time()) . '.json"');
     echo json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
     exit;
 }
@@ -205,11 +205,11 @@ if (($_GET['export'] ?? '') === 'config') {
         ];
     }
     hxl_send(
-        'cau-hinh-ghi-log-' . gmdate('Ymd-His', time() + HTK_VN_OFFSET) . '.xlsx',
+        'cau-hinh-ghi-log-' . date('Ymd-His', time()) . '.xlsx',
         ['Hành vi', 'URL', 'Loại sự kiện', 'Phần tử', 'Chống trùng', 'Trạng thái'],
         $exportRows,
         [],
-        ['Cấu hình ghi log', 'Xuất lúc ' . gmdate('Y-m-d H:i', time() + HTK_VN_OFFSET) . ' (giờ Việt Nam) · {count} thao tác', 'Ghi log ' . ($config['enabled'] ? 'đang bật' : 'đang tắt') . ' · giữ log thô ' . $config['retention_days'] . ' ngày · chống trùng chung ' . $config['dedupe_seconds'] . ' giây']
+        ['Cấu hình ghi log', 'Xuất lúc ' . date('Y-m-d H:i', time()) . ' (giờ Việt Nam) · {count} thao tác', 'Ghi log ' . ($config['enabled'] ? 'đang bật' : 'đang tắt') . ' · giữ log thô ' . $config['retention_days'] . ' ngày · chống trùng chung ' . $config['dedupe_seconds'] . ' giây']
     );
 }
 
@@ -367,7 +367,8 @@ function dash_funnel_chart(array $steps, int $warnPercent): string
                         <?php foreach ($steps as $i => $step): ?>
                             <?php $devicePct = $pct($step['devices'], $rightTop); ?>
                             <span class="fc-dot" style="left:<?= round($points[$i][0], 3) ?>%;bottom:<?= round($devicePct, 2) ?>%"></span>
-                            <?php if ((int)$step['devices'] > 0): // bước không có thiết bị: đã có số 0 của cột, không ghi thêm nhãn để khỏi đè nhau ?>
+                            <?php if ((int)$step['devices'] > 0): // bước không có thiết bị: đã có số 0 của cột, không ghi thêm nhãn để khỏi đè nhau 
+                            ?>
                                 <span class="fc-dlabel" style="left:<?= round($points[$i][0], 3) ?>%;bottom:calc(<?= round($devicePct, 2) ?>% + 12px)"><?= number_format($step['devices'], 0, ',', '.') ?> <?= $unitName ?></span>
                             <?php endif; ?>
                         <?php endforeach; ?>
@@ -394,7 +395,7 @@ function dash_funnel_chart(array $steps, int $warnPercent): string
             </div>
         </div>
     </div>
-    <?php
+<?php
     return (string)ob_get_clean();
 }
 
@@ -1190,11 +1191,7 @@ admin_header('Thống kê truy cập');
         white-space: nowrap;
         font-size: .75rem;
         font-weight: 700;
-        color: #000;
-        padding: 1px 6px;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, .92);
-        box-shadow: 0 1px 3px rgba(0, 0, 0, .18)
+        color: #a08a6a
     }
 
     .fc-steps {
@@ -1598,16 +1595,22 @@ admin_header('Thống kê truy cập');
                                 <label class="trk-fedit-name">Tên phễu
                                     <input type="text" name="name" maxlength="60" value="<?= e($funnelConfig['name']) ?>">
                                 </label>
-                                <div class="trk-scroll">
-                                    <table class="trk-table">
-                                        <thead>
-                                            <tr>
                                 <label class="trk-fedit-name">Đếm theo
                                     <select name="by">
                                         <option value="device" <?= ($funnelConfig['by'] ?? 'device') === 'device' ? 'selected' : '' ?>>Thiết bị (mỗi máy một hành trình)</option>
                                         <option value="group" <?= ($funnelConfig['by'] ?? 'device') === 'group' ? 'selected' : '' ?>>Phòng đơn nhóm (cả nhóm là một hành trình, chỉ tính thao tác có mã phòng)</option>
                                     </select>
                                 </label>
+                                <div class="trk-scroll">
+                                    <table class="trk-table">
+                                        <thead>
+                                            <tr>
+                                                <label class="trk-fedit-name">Đếm theo
+                                                    <select name="by">
+                                                        <option value="device" <?= ($funnelConfig['by'] ?? 'device') === 'device' ? 'selected' : '' ?>>Thiết bị (mỗi máy một hành trình)</option>
+                                                        <option value="group" <?= ($funnelConfig['by'] ?? 'device') === 'group' ? 'selected' : '' ?>>Phòng đơn nhóm (cả nhóm là một hành trình, chỉ tính thao tác có mã phòng)</option>
+                                                    </select>
+                                                </label>
                                                 <th>Bước (chọn thao tác, theo thứ tự khách đi qua)</th>
                                                 <th></th>
                                             </tr>
@@ -1923,7 +1926,10 @@ admin_header('Thống kê truy cập');
                 <div class="tc-kind"><span data-s="icon"><?= $icons[$meta[1]] ?></span><span data-s="kind"><?= e($meta[0]) ?></span></div>
                 <div class="tc-dedupe" data-s="dedupe"><?= e($dedupeText) ?></div>
                 <button type="button" class="tc-toggle" data-toggle aria-label="Bật / tắt thao tác">✓</button>
-                <button type="button" class="tc-edit" data-edit aria-label="Sửa thao tác"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 17l1-4L14.5 2.5l2.5 2.5L6.5 15.5z"/><path d="M12.5 4.5l3 3"/></svg></button>
+                <button type="button" class="tc-edit" data-edit aria-label="Sửa thao tác"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                        <path d="M3 17l1-4L14.5 2.5l2.5 2.5L6.5 15.5z" />
+                        <path d="M12.5 4.5l3 3" />
+                    </svg></button>
             </div>
             <dialog class="tc-edit-dialog">
                 <h3>Sửa thao tác</h3>
@@ -2087,213 +2093,213 @@ admin_header('Thống kê truy cập');
                 });
             });
             <?php if ($error !== '' && $formConfig !== null): ?>openDialog(); // lưu lỗi: mở lại để admin sửa tiếp
-            <?php endif; ?>
+        <?php endif; ?>
 
-            // ---- Nhập cấu hình từ JSON (ghi đè DB).
-            var importFile = document.getElementById('tc-import-file');
-            if (importFile) {
-                importFile.addEventListener('change', function() {
-                    if (!importFile.files.length) return;
-                    if (confirm('Nhập file "' + importFile.files[0].name + '" sẽ GHI ĐÈ toàn bộ cấu hình ghi log hiện tại (thao tác, phễu, cài đặt chung). Tiếp tục?')) {
-                        window.removeEventListener('beforeunload', warnLeave);
-                        importFile.form.submit();
-                    } else {
-                        importFile.value = '';
-                    }
-                });
-            }
-
-            // ---- Thay đổi chưa lưu sẽ mất nếu rời trang: hỏi lại.
-            var dirty = false;
-            var markDirty = function() {
-                dirty = true;
-            };
-            form.addEventListener('input', markDirty);
-            form.addEventListener('change', markDirty);
-            form.addEventListener('submit', function() {
-                dirty = false;
+        // ---- Nhập cấu hình từ JSON (ghi đè DB).
+        var importFile = document.getElementById('tc-import-file');
+        if (importFile) {
+            importFile.addEventListener('change', function() {
+                if (!importFile.files.length) return;
+                if (confirm('Nhập file "' + importFile.files[0].name + '" sẽ GHI ĐÈ toàn bộ cấu hình ghi log hiện tại (thao tác, phễu, cài đặt chung). Tiếp tục?')) {
+                    window.removeEventListener('beforeunload', warnLeave);
+                    importFile.form.submit();
+                } else {
+                    importFile.value = '';
+                }
             });
-            var warnLeave = function(event) {
-                if (!dirty) return;
-                event.preventDefault();
-                event.returnValue = '';
-            };
-            window.addEventListener('beforeunload', warnLeave);
+        }
 
-            // ---- Hiển thị dòng tóm tắt theo giá trị trong popup sửa.
-            var field = function(row, name) {
-                return row.querySelector('[data-f="' + name + '"]');
-            };
-            var globalDedupe = function() {
-                var input = document.getElementById('tc-global-dedupe');
-                return input ? parseInt(input.value, 10) || 0 : 0;
-            };
-            var refreshRow = function(row) {
-                var label = field(row, 'label').value.trim();
-                var kind = field(row, 'kind').value;
-                var meta = KIND[kind] || KIND.view;
-                var mode = field(row, 'mode').value;
-                var seconds = parseInt(field(row, 'sec').value, 10) || 0;
-                var text;
-                if (mode === 'off') text = 'Không chống trùng';
-                else if (mode === 'custom') text = seconds + ' giây';
-                else text = globalDedupe() > 0 ? 'Mặc định (' + globalDedupe() + ' giây)' : 'Mặc định (không chống trùng)';
-                row.querySelector('[data-s="label"]').textContent = label !== '' ? label : 'Chưa đặt tên';
-                row.querySelector('[data-s="url"]').textContent = field(row, 'url').value.trim();
-                row.querySelector('[data-s="kind"]').textContent = meta[0];
-                row.querySelector('[data-s="icon"]').innerHTML = ICON[meta[1]];
-                row.querySelector('[data-s="dedupe"]').textContent = text;
-                row.setAttribute('data-kind', kind);
-                row.setAttribute('data-group', meta[2]);
-                row.setAttribute('data-off', field(row, 'enabled').value === '1' ? '0' : '1');
-                row.querySelector('.tc-dedupe-sec').hidden = mode !== 'custom';
-            };
-            var refreshAll = function() {
-                rowsBox.querySelectorAll('.tc-row').forEach(refreshRow);
+        // ---- Thay đổi chưa lưu sẽ mất nếu rời trang: hỏi lại.
+        var dirty = false;
+        var markDirty = function() {
+            dirty = true;
+        };
+        form.addEventListener('input', markDirty);
+        form.addEventListener('change', markDirty);
+        form.addEventListener('submit', function() {
+            dirty = false;
+        });
+        var warnLeave = function(event) {
+            if (!dirty) return;
+            event.preventDefault();
+            event.returnValue = '';
+        };
+        window.addEventListener('beforeunload', warnLeave);
+
+        // ---- Hiển thị dòng tóm tắt theo giá trị trong popup sửa.
+        var field = function(row, name) {
+            return row.querySelector('[data-f="' + name + '"]');
+        };
+        var globalDedupe = function() {
+            var input = document.getElementById('tc-global-dedupe');
+            return input ? parseInt(input.value, 10) || 0 : 0;
+        };
+        var refreshRow = function(row) {
+            var label = field(row, 'label').value.trim();
+            var kind = field(row, 'kind').value;
+            var meta = KIND[kind] || KIND.view;
+            var mode = field(row, 'mode').value;
+            var seconds = parseInt(field(row, 'sec').value, 10) || 0;
+            var text;
+            if (mode === 'off') text = 'Không chống trùng';
+            else if (mode === 'custom') text = seconds + ' giây';
+            else text = globalDedupe() > 0 ? 'Mặc định (' + globalDedupe() + ' giây)' : 'Mặc định (không chống trùng)';
+            row.querySelector('[data-s="label"]').textContent = label !== '' ? label : 'Chưa đặt tên';
+            row.querySelector('[data-s="url"]').textContent = field(row, 'url').value.trim();
+            row.querySelector('[data-s="kind"]').textContent = meta[0];
+            row.querySelector('[data-s="icon"]').innerHTML = ICON[meta[1]];
+            row.querySelector('[data-s="dedupe"]').textContent = text;
+            row.setAttribute('data-kind', kind);
+            row.setAttribute('data-group', meta[2]);
+            row.setAttribute('data-off', field(row, 'enabled').value === '1' ? '0' : '1');
+            row.querySelector('.tc-dedupe-sec').hidden = mode !== 'custom';
+        };
+        var refreshAll = function() {
+            rowsBox.querySelectorAll('.tc-row').forEach(refreshRow);
+            applyFilter();
+        };
+
+        // ---- Thống kê + tìm kiếm + lọc.
+        var updateStats = function() {
+            var rows = rowsBox.querySelectorAll('.tc-row');
+            var off = rowsBox.querySelectorAll('.tc-row[data-off="1"]').length;
+            document.getElementById('tc-total').textContent = rows.length;
+            document.getElementById('tc-on').textContent = rows.length - off;
+            document.getElementById('tc-off').textContent = off;
+        };
+        var applyFilter = function() {
+            var query = document.getElementById('tc-search').value.trim().toLowerCase();
+            var group = document.getElementById('tc-filter').value;
+            var shown = 0;
+            rowsBox.querySelectorAll('.tc-row').forEach(function(row) {
+                var hay = (row.querySelector('[data-s="label"]').textContent + ' ' + row.querySelector('[data-s="url"]').textContent).toLowerCase();
+                var ok = (query === '' || hay.indexOf(query) !== -1) && (group === 'all' || row.getAttribute('data-group') === group);
+                row.hidden = !ok;
+                if (ok) shown++;
+            });
+            document.getElementById('tc-empty').hidden = shown !== 0;
+            updateStats();
+        };
+        document.getElementById('tc-search').addEventListener('input', applyFilter);
+        document.getElementById('tc-filter').addEventListener('change', applyFilter);
+        // Ô Enter trong ô tìm kiếm không được gửi form.
+        document.getElementById('tc-search').addEventListener('keydown', function(event) {
+            if (event.key === 'Enter') event.preventDefault();
+        });
+
+        // ---- Tab.
+        form.querySelectorAll('.tc-tab').forEach(function(tab) {
+            tab.addEventListener('click', function() {
+                form.querySelectorAll('.tc-tab').forEach(function(other) {
+                    other.classList.toggle('active', other === tab);
+                });
+                form.querySelectorAll('.tc-panel').forEach(function(panel) {
+                    panel.hidden = panel.getAttribute('data-panel') !== tab.getAttribute('data-tab');
+                });
+            });
+        });
+
+        // ---- Trạng thái chung (chấm xanh/đỏ) + chữ "Mặc định (N giây)" theo cài đặt chung.
+        var enabledBox = document.getElementById('tc-enabled');
+        enabledBox.addEventListener('change', function() {
+            var status = document.getElementById('tc-status');
+            status.classList.toggle('off', !enabledBox.checked);
+            status.querySelector('span').textContent = enabledBox.checked ? 'Đang hoạt động' : 'Đang tắt';
+        });
+        document.getElementById('tc-global-dedupe').addEventListener('input', refreshAll);
+
+        // ---- Click trong danh sách.
+        form.addEventListener('click', function(event) {
+            var target = event.target;
+            if (!target.closest) return;
+            if (target.closest('[data-add]')) {
+                var template = document.getElementById('tc-tpl');
+                rowsBox.appendChild(template.content.cloneNode(true));
+                var created = rowsBox.lastElementChild;
+                refreshRow(created);
                 applyFilter();
-            };
-
-            // ---- Thống kê + tìm kiếm + lọc.
-            var updateStats = function() {
-                var rows = rowsBox.querySelectorAll('.tc-row');
-                var off = rowsBox.querySelectorAll('.tc-row[data-off="1"]').length;
-                document.getElementById('tc-total').textContent = rows.length;
-                document.getElementById('tc-on').textContent = rows.length - off;
-                document.getElementById('tc-off').textContent = off;
-            };
-            var applyFilter = function() {
-                var query = document.getElementById('tc-search').value.trim().toLowerCase();
-                var group = document.getElementById('tc-filter').value;
-                var shown = 0;
-                rowsBox.querySelectorAll('.tc-row').forEach(function(row) {
-                    var hay = (row.querySelector('[data-s="label"]').textContent + ' ' + row.querySelector('[data-s="url"]').textContent).toLowerCase();
-                    var ok = (query === '' || hay.indexOf(query) !== -1) && (group === 'all' || row.getAttribute('data-group') === group);
-                    row.hidden = !ok;
-                    if (ok) shown++;
-                });
-                document.getElementById('tc-empty').hidden = shown !== 0;
+                markDirty();
+                var box = created.querySelector('dialog');
+                if (box.showModal) box.showModal();
+                return;
+            }
+            var row = target.closest('.tc-row');
+            if (!row) return;
+            if (target.closest('[data-toggle]')) {
+                var flag = field(row, 'enabled');
+                flag.value = flag.value === '1' ? '0' : '1';
+                refreshRow(row);
                 updateStats();
-            };
-            document.getElementById('tc-search').addEventListener('input', applyFilter);
-            document.getElementById('tc-filter').addEventListener('change', applyFilter);
-            // Ô Enter trong ô tìm kiếm không được gửi form.
-            document.getElementById('tc-search').addEventListener('keydown', function(event) {
-                if (event.key === 'Enter') event.preventDefault();
-            });
-
-            // ---- Tab.
-            form.querySelectorAll('.tc-tab').forEach(function(tab) {
-                tab.addEventListener('click', function() {
-                    form.querySelectorAll('.tc-tab').forEach(function(other) {
-                        other.classList.toggle('active', other === tab);
-                    });
-                    form.querySelectorAll('.tc-panel').forEach(function(panel) {
-                        panel.hidden = panel.getAttribute('data-panel') !== tab.getAttribute('data-tab');
-                    });
-                });
-            });
-
-            // ---- Trạng thái chung (chấm xanh/đỏ) + chữ "Mặc định (N giây)" theo cài đặt chung.
-            var enabledBox = document.getElementById('tc-enabled');
-            enabledBox.addEventListener('change', function() {
-                var status = document.getElementById('tc-status');
-                status.classList.toggle('off', !enabledBox.checked);
-                status.querySelector('span').textContent = enabledBox.checked ? 'Đang hoạt động' : 'Đang tắt';
-            });
-            document.getElementById('tc-global-dedupe').addEventListener('input', refreshAll);
-
-            // ---- Click trong danh sách.
-            form.addEventListener('click', function(event) {
-                var target = event.target;
-                if (!target.closest) return;
-                if (target.closest('[data-add]')) {
-                    var template = document.getElementById('tc-tpl');
-                    rowsBox.appendChild(template.content.cloneNode(true));
-                    var created = rowsBox.lastElementChild;
-                    refreshRow(created);
-                    applyFilter();
-                    markDirty();
-                    var box = created.querySelector('dialog');
-                    if (box.showModal) box.showModal();
+                markDirty();
+            } else if (target.closest('[data-edit]')) {
+                var editor = row.querySelector('dialog');
+                if (editor.showModal) editor.showModal();
+                else editor.setAttribute('open', '');
+            } else if (target.closest('[data-done]')) {
+                refreshRow(row);
+                applyFilter();
+                closeDialog(row.querySelector('dialog'));
+            } else if (target.closest('[data-remove]')) {
+                if (!confirm('Xóa thao tác này?')) return;
+                closeDialog(row.querySelector('dialog'));
+                row.remove();
+                applyFilter();
+                markDirty();
+            } else if (target.closest('[data-pick]')) {
+                var url = field(row, 'url').value.trim();
+                if (url === '') {
+                    alert('Hãy nhập URL của trang trước.');
                     return;
                 }
-                var row = target.closest('.tc-row');
-                if (!row) return;
-                if (target.closest('[data-toggle]')) {
-                    var flag = field(row, 'enabled');
-                    flag.value = flag.value === '1' ? '0' : '1';
-                    refreshRow(row);
-                    updateStats();
-                    markDirty();
-                } else if (target.closest('[data-edit]')) {
-                    var editor = row.querySelector('dialog');
-                    if (editor.showModal) editor.showModal();
-                    else editor.setAttribute('open', '');
-                } else if (target.closest('[data-done]')) {
-                    refreshRow(row);
-                    applyFilter();
-                    closeDialog(row.querySelector('dialog'));
-                } else if (target.closest('[data-remove]')) {
-                    if (!confirm('Xóa thao tác này?')) return;
-                    closeDialog(row.querySelector('dialog'));
-                    row.remove();
-                    applyFilter();
-                    markDirty();
-                } else if (target.closest('[data-pick]')) {
-                    var url = field(row, 'url').value.trim();
-                    if (url === '') {
-                        alert('Hãy nhập URL của trang trước.');
-                        return;
-                    }
-                    activeRow = row;
-                    window.open(form.getAttribute('data-picker-url') + '?open_picker=' + encodeURIComponent(url), 'htk-picker');
-                }
-            });
+                activeRow = row;
+                window.open(form.getAttribute('data-picker-url') + '?open_picker=' + encodeURIComponent(url), 'htk-picker');
+            }
+        });
 
-            form.addEventListener('change', function(event) {
-                var row = event.target.closest && event.target.closest('.tc-row');
-                if (row) {
-                    refreshRow(row);
-                    applyFilter();
-                }
-            });
+        form.addEventListener('change', function(event) {
+            var row = event.target.closest && event.target.closest('.tc-row');
+            if (row) {
+                refreshRow(row);
+                applyFilter();
+            }
+        });
 
-            // Đóng popup sửa bằng Esc/✕ cũng cập nhật dòng tóm tắt.
-            form.addEventListener('close', function(event) {
-                var row = event.target.closest && event.target.closest('.tc-row');
-                if (row) {
-                    refreshRow(row);
-                    applyFilter();
-                }
-            }, true);
+        // Đóng popup sửa bằng Esc/✕ cũng cập nhật dòng tóm tắt.
+        form.addEventListener('close', function(event) {
+            var row = event.target.closest && event.target.closest('.tc-row');
+            if (row) {
+                refreshRow(row);
+                applyFilter();
+            }
+        }, true);
 
-            refreshAll();
+        refreshAll();
 
-            // ---- Tab công cụ chọn phần tử gửi selector về đây (cùng domain).
-            window.addEventListener('message', function(event) {
-                var data = event.data;
-                if (event.origin !== window.location.origin || !data || data.type !== 'htk-pick' || !activeRow) return;
-                var input = field(activeRow, 'selector');
-                if (!input) return;
-                // Một thao tác có thể gồm nhiều phần tử: mỗi lần chọn thêm một dòng (không trùng).
-                var picked = String(data.selector || '').trim();
-                var lines = input.value.split(/\r?\n/).map(function(line) {
-                    return line.trim();
-                }).filter(Boolean);
-                if (picked !== '' && lines.indexOf(picked) === -1) lines.push(picked);
-                input.value = lines.join('\n');
-                markDirty();
-                var note = activeRow.querySelector('[data-pick-note]');
-                if (note) note.textContent = 'Đã thêm' + (data.text ? ' "' + data.text + '"' : ' phần tử') + ' (tổng ' + lines.length + ' phần tử, bấm vào phần tử nào cũng tính 1 lượt).';
-                var label = field(activeRow, 'label');
-                if (label && label.value.trim() === '' && data.text) label.value = 'Bấm ' + data.text;
-                refreshRow(activeRow);
-                activeRow.classList.add('trk-flash');
-                setTimeout(function(row) {
-                    row.classList.remove('trk-flash');
-                }, 1500, activeRow);
-                window.focus();
-            });
+        // ---- Tab công cụ chọn phần tử gửi selector về đây (cùng domain).
+        window.addEventListener('message', function(event) {
+            var data = event.data;
+            if (event.origin !== window.location.origin || !data || data.type !== 'htk-pick' || !activeRow) return;
+            var input = field(activeRow, 'selector');
+            if (!input) return;
+            // Một thao tác có thể gồm nhiều phần tử: mỗi lần chọn thêm một dòng (không trùng).
+            var picked = String(data.selector || '').trim();
+            var lines = input.value.split(/\r?\n/).map(function(line) {
+                return line.trim();
+            }).filter(Boolean);
+            if (picked !== '' && lines.indexOf(picked) === -1) lines.push(picked);
+            input.value = lines.join('\n');
+            markDirty();
+            var note = activeRow.querySelector('[data-pick-note]');
+            if (note) note.textContent = 'Đã thêm' + (data.text ? ' "' + data.text + '"' : ' phần tử') + ' (tổng ' + lines.length + ' phần tử, bấm vào phần tử nào cũng tính 1 lượt).';
+            var label = field(activeRow, 'label');
+            if (label && label.value.trim() === '' && data.text) label.value = 'Bấm ' + data.text;
+            refreshRow(activeRow);
+            activeRow.classList.add('trk-flash');
+            setTimeout(function(row) {
+                row.classList.remove('trk-flash');
+            }, 1500, activeRow);
+            window.focus();
+        });
         })();
     </script>
 </div>

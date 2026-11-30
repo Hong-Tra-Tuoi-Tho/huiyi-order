@@ -79,7 +79,7 @@ function hym_zalo_member_id(string $zaloId): int {
 function hym_zalo_link(int $memberId,string $zaloId,string $name): void {
     hym_zalo_schema();
     try{
-        $st=db()->prepare('INSERT INTO member_zalo_links(member_id,zalo_id,zalo_name,created_at) VALUES(?,?,?,UTC_TIMESTAMP())');
+        $st=db()->prepare('INSERT INTO member_zalo_links(member_id,zalo_id,zalo_name,created_at) VALUES(?,?,?,NOW())');
         $st->execute([$memberId,$zaloId,$name]);
     }catch(PDOException $e){if($e->getCode()==='23000')hym_fail('member_zalo_already_linked');throw $e;}
 }
@@ -107,10 +107,10 @@ function hym_zalo_register(string $phone,string $displayName): int {
     $pdo=db();
     $pdo->beginTransaction();
     try{
-        $st=$pdo->prepare('INSERT INTO members(phone,password_hash,display_name,delivery_address,created_at,updated_at) VALUES(?,\'\',?,\'\',UTC_TIMESTAMP(),UTC_TIMESTAMP())');
+        $st=$pdo->prepare('INSERT INTO members(phone,password_hash,display_name,delivery_address,created_at,updated_at) VALUES(?,\'\',?,\'\',NOW(),NOW())');
         $st->execute([$phone,$name]);
         $memberId=(int)$pdo->lastInsertId();
-        $st=$pdo->prepare('INSERT INTO member_zalo_links(member_id,zalo_id,zalo_name,created_at) VALUES(?,?,?,UTC_TIMESTAMP())');
+        $st=$pdo->prepare('INSERT INTO member_zalo_links(member_id,zalo_id,zalo_name,created_at) VALUES(?,?,?,NOW())');
         $st->execute([$memberId,(string)$pending['id'],(string)$pending['name']]);
         $pdo->commit();
     }catch(PDOException $e){
@@ -192,7 +192,7 @@ function hym_zalo_miniapp_member(string $accessToken,string $phoneToken): int {
     if($memberId<1){
         // An empty hash marks a Zalo-only account: password_verify() never accepts it.
         try{
-            $st=db()->prepare('INSERT INTO members(phone,password_hash,display_name,delivery_address,created_at,updated_at) VALUES(?,\'\',?,\'\',UTC_TIMESTAMP(),UTC_TIMESTAMP())');
+            $st=db()->prepare('INSERT INTO members(phone,password_hash,display_name,delivery_address,created_at,updated_at) VALUES(?,\'\',?,\'\',NOW(),NOW())');
             $st->execute([$phone,$name]);$memberId=(int)db()->lastInsertId();
         }catch(PDOException $e){
             if($e->getCode()!=='23000')throw $e;
@@ -201,7 +201,7 @@ function hym_zalo_miniapp_member(string $accessToken,string $phoneToken): int {
     }
     if($memberId<1)hym_fail('member_zalo_failed');
     // Zalo confirmed this number belongs to the signed-in Zalo user.
-    db()->prepare('UPDATE members SET phone_verified_at=COALESCE(phone_verified_at,UTC_TIMESTAMP()),updated_at=UTC_TIMESTAMP() WHERE id=? AND phone=?')->execute([$memberId,$phone]);
+    db()->prepare('UPDATE members SET phone_verified_at=COALESCE(phone_verified_at,NOW()),updated_at=NOW() WHERE id=? AND phone=?')->execute([$memberId,$phone]);
     try{hym_zalo_link($memberId,$zaloId,$name);}catch(Throwable $e){}
     return $memberId;
 }

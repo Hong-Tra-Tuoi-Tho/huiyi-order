@@ -76,7 +76,7 @@ $formatDate = static function ($value, bool $dateOnly = false, bool $isUtc = tru
   $value = trim((string)$value);
   if ($value === '' || str_starts_with($value, '0000-00-00')) return mt('member_not_provided');
   try {
-    $date = new DateTimeImmutable($value, new DateTimeZone('UTC'));
+    $date = new DateTimeImmutable($value, new DateTimeZone('Asia/Ho_Chi_Minh'));
     if (!$dateOnly && $isUtc) $date = $date->setTimezone(new DateTimeZone('Asia/Ho_Chi_Minh'));
     return $date->format($dateOnly ? 'd/m/Y' : 'd/m/Y H:i');
   } catch (Throwable $error) {

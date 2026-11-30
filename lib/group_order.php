@@ -41,7 +41,7 @@ function hyg_schema(): void {
                         $settlement=json_decode((string)($room['settlement_json']??''),true);
                         foreach(hyg_all("SELECT * FROM group_members WHERE room_id=? AND payment_status='paid'",[$room['id']]) as $member){
                             $due=$settlement['payment']['members'][(int)$member['id']]['due']??null;
-                            hyg_exec("UPDATE group_members SET payment_status='requested',payment_requested_at=COALESCE(payment_requested_at,payment_completed_at,UTC_TIMESTAMP()),payment_requested_amount=?,payment_confirmed_at=NULL,payment_confirmed_by_member_id=NULL,payment_confirmed_amount=NULL WHERE id=?",[$due,$member['id']]);
+                            hyg_exec("UPDATE group_members SET payment_status='requested',payment_requested_at=COALESCE(payment_requested_at,payment_completed_at,NOW()),payment_requested_amount=?,payment_confirmed_at=NULL,payment_confirmed_by_member_id=NULL,payment_confirmed_amount=NULL WHERE id=?",[$due,$member['id']]);
                         }
                         hyg_exec('UPDATE group_rooms SET payment_protocol_version=2 WHERE id=?',[$room['id']]);
                     }
@@ -141,7 +141,7 @@ function hyg_host(array $r): bool { $hash=hyg_device();return $hash!==''&&hash_e
 function hyg_require_host(array $r): void {hyg_member($r);if(!hyg_host($r))hyg_fail('host_only');}
 function hyg_open(array $r): void {
     if($r['status']!=='open')hyg_fail('not_open');
-    if(strtotime($r['expires_at'].' UTC')<=time())hyg_fail('room_expired');
+    if(strtotime($r['expires_at'])<=time())hyg_fail('room_expired');
 }
 function hyg_touch(int $id): void {hyg_exec('UPDATE group_rooms SET revision=revision+1,updated_at=NOW() WHERE id=?',[$id]);}
 function hyg_tx(callable $fn) {
@@ -276,7 +276,7 @@ function hyg_create(string $title,string $nickname,bool $copy,string $request,?a
         $n=hyg_one('SELECT COUNT(*) n FROM group_rooms WHERE owner_hash=? AND created_at>DATE_SUB(NOW(),INTERVAL 1 DAY)',[$owner]);if((int)$n['n']>=20)hyg_fail('too_many');
         $public=bin2hex(random_bytes(16));$invite=bin2hex(random_bytes(32));
         $account=(int)($_SESSION['member_id']??0)?:null; // The signed-in member who creates the group is its owner.
-        hyg_exec('INSERT INTO group_rooms(public_id,invite_token,owner_hash,create_key,title,promotion_mode,owner_member_id,expires_at) VALUES(?,?,?,?,?,?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 4 HOUR))',[$public,$invite,$owner,$request,$title,!$isCombo&&minigame_enabled()?'draw':'none',$account]);$id=(int)db()->lastInsertId();
+        hyg_exec('INSERT INTO group_rooms(public_id,invite_token,owner_hash,create_key,title,promotion_mode,owner_member_id,expires_at) VALUES(?,?,?,?,?,?,?,DATE_ADD(NOW(),INTERVAL 4 HOUR))',[$public,$invite,$owner,$request,$title,!$isCombo&&minigame_enabled()?'draw':'none',$account]);$id=(int)db()->lastInsertId();
         if($isCombo)hyg_exec("UPDATE group_rooms SET order_type='combo' WHERE id=?",[$id]);
         if($hostAccount!==null){htp_group_save($id,$hostAccount);hyg_exec("UPDATE group_rooms SET checkout_mode='split' WHERE id=?",[$id]);}
         hyg_exec('INSERT INTO group_members(room_id,device_hash,nickname,member_id) VALUES(?,?,?,?)',[$id,$owner,$nickname,$account]);$mid=(int)db()->lastInsertId();
@@ -319,7 +319,7 @@ function hyg_reprice_after_append(array $r,array $host,array $quote): void {
         $before=$summary['members'][$id];
         $after=$payment['members'][$id];
         if(!hyg_payment_amount_changed($before,$after))continue;
-        if(in_array($member['payment_status'],['requested','paid'],true))hyg_exec("UPDATE group_members SET payment_status='requested',payment_requested_at=COALESCE(payment_requested_at,payment_completed_at),payment_requested_amount=COALESCE(payment_requested_amount,?),payment_invalidated_at=UTC_TIMESTAMP(),payment_invalidation_reason='amount_changed' WHERE id=?",[$before['due'],$id]);
+        if(in_array($member['payment_status'],['requested','paid'],true))hyg_exec("UPDATE group_members SET payment_status='requested',payment_requested_at=COALESCE(payment_requested_at,payment_completed_at),payment_requested_amount=COALESCE(payment_requested_amount,?),payment_invalidated_at=NOW(),payment_invalidation_reason='amount_changed' WHERE id=?",[$before['due'],$id]);
         hyg_payment_event($r,$member,(int)$host['id'],'amount_changed',(float)$after['due']-(float)$before['due'],'item_added',['due'=>$before['due'],'receipt'=>hyg_member_ledger_amounts($member)],['due'=>$after['due'],'receipt'=>hyg_member_ledger_amounts($member)]);
     }
     $settlement=['version'=>2,'payment'=>$payment,'coupon'=>$coupon,'coupon_record'=>$record,'coupon_rule'=>'group_min_base_per_5_v1'];
@@ -391,14 +391,14 @@ function hyg_locked_quote(array $r,bool $allowExpiredResolution=false): array {
 /** Removing a member reprices only the frozen cart and coupon, and invalidates changed payer approvals. */
 function hyg_remove_member(array $r,array $host,array $data): void {
     if(!in_array($r['status'],['open','locked'],true))hyg_fail('not_open');
-    if($r['status']==='open'&&strtotime($r['expires_at'].' UTC')<=time())hyg_fail('room_expired');
+    if($r['status']==='open'&&strtotime($r['expires_at'])<=time())hyg_fail('room_expired');
     if(hyg_positive_int($data['revision']??null)!==(int)$r['revision'])hyg_fail('changed_reload');
     $target=hyg_one('SELECT * FROM group_members WHERE id=? AND room_id=?',[hyg_positive_int($data['member_id']??null),$r['id']]);
     if(!$target||(int)$target['id']===(int)$host['id'])hyg_fail('member_remove_forbidden');
     $quote=$r['status']==='locked'?hyg_locked_quote($r):null;$summary=$quote['payment']??hyg_payment_summary($r);
     $person=hyg_member_payment($summary,(int)$target['id']);if(!$person||!$person['can_remove'])hyg_fail('member_paid_remove_forbidden');
     hyg_payment_event($r,$target,(int)$host['id'],'member_removed',0,'',$target,null);
-    hyg_exec('INSERT INTO group_removed_members(room_id,device_hash,original_member_id,removed_by_member_id,removed_at) VALUES(?,?,?,?,UTC_TIMESTAMP())',[$r['id'],$target['device_hash'],$target['id'],$host['id']]);
+    hyg_exec('INSERT INTO group_removed_members(room_id,device_hash,original_member_id,removed_by_member_id,removed_at) VALUES(?,?,?,?,NOW())',[$r['id'],$target['device_hash'],$target['id'],$host['id']]);
     hyg_exec('DELETE FROM group_members WHERE id=? AND room_id=?',[$target['id'],$r['id']]);
     if(!$quote)return;
     $cart=array_filter($quote['cart'],fn($row)=>(int)$row['group_member_id']!==(int)$target['id']);
@@ -409,7 +409,7 @@ function hyg_remove_member(array $r,array $host,array $data): void {
         $id=(int)$member['id'];$before=$summary['members'][$id];$after=$payment['members'][$id];
         if(hyg_payment_amount_changed($before,$after)){
             // Keep the previous report amount for the next payer report, never approve it as the new amount.
-            if(in_array($member['payment_status'],['requested','paid'],true))hyg_exec("UPDATE group_members SET payment_status='requested',payment_requested_at=COALESCE(payment_requested_at,payment_completed_at),payment_requested_amount=COALESCE(payment_requested_amount,?),payment_invalidated_at=UTC_TIMESTAMP(),payment_invalidation_reason='amount_changed' WHERE id=?",[$before['due'],$id]);
+            if(in_array($member['payment_status'],['requested','paid'],true))hyg_exec("UPDATE group_members SET payment_status='requested',payment_requested_at=COALESCE(payment_requested_at,payment_completed_at),payment_requested_amount=COALESCE(payment_requested_amount,?),payment_invalidated_at=NOW(),payment_invalidation_reason='amount_changed' WHERE id=?",[$before['due'],$id]);
             hyg_payment_event($r,$member,(int)$host['id'],'amount_changed',(float)$after['due']-(float)$before['due'],'member_removed',['due'=>$before['due'],'receipt'=>hyg_member_ledger_amounts($member)],['due'=>$after['due'],'receipt'=>hyg_member_ledger_amounts($member)]);
         }
     }
@@ -442,7 +442,7 @@ function hyg_mutate(string $public,string $action,array $data): void {
             hyg_payment_event($r,null,(int)$m['id'],'cancelled',0,$reason);
             hyg_exec("UPDATE group_rooms SET status='cancelled',invite_token=NULL,lock_signature=NULL WHERE id=?",[$rid]);
         }elseif($action==='reopen'){
-            if($r['status']!=='locked'||strtotime($r['expires_at'].' UTC')<=time())hyg_fail('room_expired');
+            if($r['status']!=='locked'||strtotime($r['expires_at'])<=time())hyg_fail('room_expired');
             if(hyg_room_has_payment_work(hyg_all('SELECT * FROM group_members WHERE room_id=?',[$rid])))hyg_fail('payment_locked');
             hyg_exec("UPDATE group_rooms SET status='open',lock_signature=NULL,settlement_json=NULL WHERE id=?",[$rid]);
         }elseif($action==='lock'){
@@ -458,7 +458,7 @@ function hyg_mutate(string $public,string $action,array $data): void {
             $members=hyg_all('SELECT * FROM group_members WHERE room_id=? ORDER BY id',[$rid]);$coupon=hyg_calculate_group_coupon($cart,$record,$r,$members);$payment=hyg_build_payment_summary($r,$members,$cart,$coupon);$payment['frozen']=true;
             $promotion=promotion_room_choice($r,$cart);
             $settlement=['version'=>2,'payment'=>$payment,'coupon'=>$coupon,'coupon_record'=>$record,'coupon_rule'=>'group_min_base_per_5_v1','promotion'=>$promotion];
-            hyg_exec("UPDATE group_rooms SET status='locked',payment_expires_at=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 24 HOUR),lock_signature=?,settlement_json=? WHERE id=?",[hyg_fingerprint($cart,$coupon,$payment,$promotion),json_encode($settlement,JSON_UNESCAPED_UNICODE|JSON_PRESERVE_ZERO_FRACTION|JSON_THROW_ON_ERROR),$rid]);
+            hyg_exec("UPDATE group_rooms SET status='locked',payment_expires_at=DATE_ADD(NOW(),INTERVAL 24 HOUR),lock_signature=?,settlement_json=? WHERE id=?",[hyg_fingerprint($cart,$coupon,$payment,$promotion),json_encode($settlement,JSON_UNESCAPED_UNICODE|JSON_PRESERVE_ZERO_FRACTION|JSON_THROW_ON_ERROR),$rid]);
             foreach($cart as $row){$snapshot=$row;unset($snapshot['_selection']);hyg_exec('UPDATE group_items SET snapshot_json=? WHERE id=?',[json_encode($snapshot,JSON_UNESCAPED_UNICODE),$row['_item_id']]);}
         }elseif($action==='checkout_mode'){
             hyg_open($r);$mode=$data['checkout_mode']??'';if(!is_string($mode)||!in_array($mode,['together','split'],true))hyg_fail('checkout_mode_invalid');
@@ -480,14 +480,14 @@ function hyg_mutate(string $public,string $action,array $data): void {
                 if($person['is_host'])hyg_fail('payment_not_ready');
                 if($person['status']==='paid'||($person['status']==='requested'&&!$person['amount_changed']))return;
                 if(!$person['can_request'])hyg_fail('payment_not_ready');
-                hyg_exec("UPDATE group_members SET payment_status='requested',payment_requested_at=UTC_TIMESTAMP(),payment_requested_amount=?,payment_completed_at=UTC_TIMESTAMP(),payment_invalidated_at=NULL,payment_invalidation_reason='' WHERE id=? AND room_id=?",[$increment,$targetId,$rid]);
+                hyg_exec("UPDATE group_members SET payment_status='requested',payment_requested_at=NOW(),payment_requested_amount=?,payment_completed_at=NOW(),payment_invalidated_at=NULL,payment_invalidation_reason='' WHERE id=? AND room_id=?",[$increment,$targetId,$rid]);
                 hyg_payment_event($r,$before,(int)$m['id'],'requested',$increment,'',$before,hyg_one('SELECT * FROM group_members WHERE id=?',[$targetId]));
             }else{
                 if($person['status']==='paid'&&$person['confirmed'])return;
                 if(!$person['is_host']&&$person['status']!=='requested')hyg_fail('payment_request_required');
                 if(!$person['is_host']&&$person['amount_changed'])hyg_fail('payment_amount_changed');
                 if(!$person['can_confirm'])hyg_fail('payment_not_ready');
-                hyg_exec("UPDATE group_members SET payment_status='paid',payment_requested_at=COALESCE(payment_requested_at,UTC_TIMESTAMP()),payment_requested_amount=?,payment_completed_at=COALESCE(payment_completed_at,UTC_TIMESTAMP()),payment_confirmed_at=UTC_TIMESTAMP(),payment_confirmed_by_member_id=?,payment_confirmed_amount=?,payment_invalidated_at=NULL,payment_invalidation_reason='' WHERE id=? AND room_id=?",[$increment,$m['id'],$person['due'],$targetId,$rid]);
+                hyg_exec("UPDATE group_members SET payment_status='paid',payment_requested_at=COALESCE(payment_requested_at,NOW()),payment_requested_amount=?,payment_completed_at=COALESCE(payment_completed_at,NOW()),payment_confirmed_at=NOW(),payment_confirmed_by_member_id=?,payment_confirmed_amount=?,payment_invalidated_at=NULL,payment_invalidation_reason='' WHERE id=? AND room_id=?",[$increment,$m['id'],$person['due'],$targetId,$rid]);
                 hyg_exec('UPDATE group_members SET payment_received_amount=payment_received_amount+? WHERE id=?',[$increment,$targetId]);
                 hyg_payment_event($r,$before,(int)$m['id'],'confirmed',$increment,'',$before,hyg_one('SELECT * FROM group_members WHERE id=?',[$targetId]));
             }
@@ -496,7 +496,7 @@ function hyg_mutate(string $public,string $action,array $data): void {
         }elseif($action==='payment_extend'){
             hyg_payment_control_quote($r,$data);$reason=hyg_payment_reason($data);hyg_locked_quote($r,true);
             $before=['payment_expires_at'=>$r['payment_expires_at']??null];
-            hyg_exec('UPDATE group_rooms SET payment_expires_at=DATE_ADD(GREATEST(COALESCE(payment_expires_at,UTC_TIMESTAMP()),UTC_TIMESTAMP()),INTERVAL 24 HOUR) WHERE id=?',[$rid]);
+            hyg_exec('UPDATE group_rooms SET payment_expires_at=DATE_ADD(GREATEST(COALESCE(payment_expires_at,NOW()),NOW()),INTERVAL 24 HOUR) WHERE id=?',[$rid]);
             hyg_payment_event($r,null,(int)$m['id'],'extended',0,$reason,$before,['payment_expires_at'=>hyg_room($public)['payment_expires_at']]);
         }elseif($action==='remove_member'){
             hyg_remove_member($r,$m,$data);
@@ -577,14 +577,14 @@ function hyg_in_active_group(): bool {
     if(!empty($GLOBALS['front_cart_room']))return true;
     try{
         $device=hyg_device();if($device==='')return false;
-        return (bool)hyg_one("SELECT 1 FROM group_rooms r JOIN group_members m ON m.room_id=r.id WHERE m.device_hash=? AND r.status='open' AND r.expires_at>UTC_TIMESTAMP() LIMIT 1",[$device]);
+        return (bool)hyg_one("SELECT 1 FROM group_rooms r JOIN group_members m ON m.room_id=r.id WHERE m.device_hash=? AND r.status='open' AND r.expires_at>NOW() LIMIT 1",[$device]);
     }catch(Throwable $e){return false;}
 }
 /** True while this device is the host of a group order not yet sent or cancelled (still choosing drinks, or closed and awaiting checkout): starting another one is locked. Members of someone else's group are not locked. */
 function hyg_has_live_group(): bool {
     try{
         $device=hyg_device();if($device==='')return false;
-        return (bool)hyg_one("SELECT 1 FROM group_rooms r WHERE r.owner_hash=? AND r.status IN ('open','locked') AND r.order_id IS NULL AND r.expires_at>UTC_TIMESTAMP() LIMIT 1",[$device]);
+        return (bool)hyg_one("SELECT 1 FROM group_rooms r WHERE r.owner_hash=? AND r.status IN ('open','locked') AND r.order_id IS NULL AND r.expires_at>NOW() LIMIT 1",[$device]);
     }catch(Throwable $e){return false;}
 }
 function hyg_url(string $path): string {

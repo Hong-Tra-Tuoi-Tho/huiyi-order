@@ -42,6 +42,8 @@ require_once __DIR__ . '/member_rewards.php';
 hym_reward_schema();
 require_once __DIR__ . '/member_referral.php';
 hym_referral_schema();
+require_once __DIR__ . '/voucher.php'; // VOUCHER-TEMP
+voucher_schema();
 promotion_schema();
 require_once __DIR__ . '/dispatch.php';
 require_once __DIR__ . '/dispatch_i18n.php';

@@ -8,7 +8,7 @@ function hcq_restore_existing(string $token,string $context,string $group): void
     $request=hcq_lookup($token,$context);if(!$request)return;
     $saved=hcq_existing_order($token,$context);if(!$saved)return;
     if($context==='ordinary'&&$request['state']!=='saved'){
-        $cart=$_SESSION['cart']??[];if($cart&&hash_equals($request['signature'],promotion_quote_signature($cart))){$_SESSION['cart']=[];clear_coupon();unset($_SESSION['promotion_mode']);}
+        $cart=$_SESSION['cart']??[];if($cart&&hash_equals($request['signature'],promotion_quote_signature($cart))){$_SESSION['cart']=[];clear_coupon();unset($_SESSION['promotion_mode']);voucher_clear_session();/* VOUCHER-TEMP */}
     }
     hcq_saved($token,$saved['order_no']);unset($_SESSION['checkout_drafts'][$context],$_SESSION['checkout_errors'][$context]);$_SESSION['last_order_no']=$saved['order_no'];
     header('Location: '.($group!==''?hyg_room_url($group):base_url('payment.php?order='.rawurlencode($saved['order_no']))),true,303);exit;
@@ -42,7 +42,10 @@ if($groupId===''){
     if(!$choice['valid']||!is_string($given)||!hash_equals(promotion_quote_signature($cart),$given)){
         $_SESSION['coupon_error']=pt('selection_changed');header('Location: '.base_url('cart.php'),true,303);exit;
     }
-    if($choice['mode']==='reward'&&(float)cart_coupon_summary($cart)['discount']<=0){$_SESSION['coupon_error']=pt('reward_no_discount');header('Location: '.base_url('cart.php'),true,303);exit;}
+    $quotedSummary=cart_coupon_summary($cart);
+    if($choice['mode']==='reward'&&(float)($quotedSummary['promo_discount']??$quotedSummary['discount'])<=0){$_SESSION['coupon_error']=pt('reward_no_discount');header('Location: '.base_url('cart.php'),true,303);exit;}
+    // VOUCHER-TEMP: mã đã áp nhưng không còn dùng được thì quay lại giỏ báo lỗi, không lặng lẽ bỏ mã.
+    if(voucher_summary_blocked($quotedSummary)){$_SESSION['coupon_error']=voucher_error_text(voucher_summary_error($quotedSummary));header('Location: '.base_url('cart.php'),true,303);exit;}
 }
 if($groupId!==''){try{hyg_csrf();hyg_schema();}catch(Throwable $e){hyg_error_page($e);}}
 $requestSignature=$groupId!==''?(is_string($_POST['group_signature']??null)?$_POST['group_signature']:''):promotion_quote_signature($cart);
@@ -81,11 +84,13 @@ try{
     }else{
         $choice=promotion_cart_choice($cart);
         promotion_validate_choice($choice['mode'],$choice['code']);$coupon=cart_coupon_summary($cart);
-        if($choice['mode']==='reward'&&(float)$coupon['discount']<=0)throw new RuntimeException('coupon_no_discount');
+        if($choice['mode']==='reward'&&(float)($coupon['promo_discount']??$coupon['discount'])<=0)throw new RuntimeException('coupon_no_discount');
+        if(voucher_summary_blocked($coupon))throw new RuntimeException('coupon_changed'); // VOUCHER-TEMP
     }
     $subtotal=cart_subtotal($cart);$discount=(float)$coupon['discount'];$total=max(0,$subtotal-$discount);$couponCode=$coupon['valid']?$coupon['code']:'';
     $eligibleDrinkQty=promotion_game_qty($cart);
-    $expectedGameChances=$choice['mode']==='draw'&&$couponCode===''&&$discount<=0?game_saved_chance_count($eligibleDrinkQty,(int)$choice['expected_chances']):0;
+    // VOUCHER-TEMP: lượt rút thưởng chỉ xét ưu đãi (promo_discount), mã giảm giá không làm mất lượt.
+    $expectedGameChances=$choice['mode']==='draw'&&$couponCode===''&&(float)($coupon['promo_discount']??$discount)<=0?game_saved_chance_count($eligibleDrinkQty,(int)$choice['expected_chances']):0;
     // Money prizes won in this checkout session are summed, taken off this order and spent with it.
     $gameCash=hcgs_cash_discount($cart,$coupon,hcgs_row($gameSessionId));
     if($gameCash['discount']>0){
@@ -96,6 +101,27 @@ try{
     $st=$pdo->prepare('INSERT INTO orders(order_no,customer_name,phone,address,payment_method,invoice_required,invoice_company_name,invoice_tax_id,invoice_company_address,invoice_company_representative,invoice_company_phone,invoice_email,order_note,coupon_code,subtotal_amount,discount_amount,total_amount,game_wallet_token,group_room_id,group_title,member_id,promotion_mode,game_chances_expected,checkout_request_hash) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
     $st->execute([$no,$name,$phone,$address,$pay,$invoice?1:0,$companyName?:null,$taxId?:null,$companyAddress?:null,$companyRepresentative?:null,$companyPhone?:null,$invoiceEmail?:null,$orderNote?:null,$couponCode?:null,$subtotal,$discount,$total,$choice['mode']==='draw'?($walletToken?:null):null,$groupCheckout['room']['id']??null,$groupCheckout['room']['title']??null,$orderMemberId,$choice['mode'],$expectedGameChances,hash('sha256',$checkoutToken)]);
     $oid=(int)$pdo->lastInsertId();
+    // VOUCHER-TEMP: ghi dùng voucher cùng transaction tạo đơn; hết lượt / sai điều kiện / lỗi thì cả đơn rollback. Hủy đơn sẽ hoàn lại (order_workflow.php).
+    // Đơn nhiều mã: ghi dùng từng mã theo thứ tự áp, mỗi mã chặn đúng số tiền giỏ hàng đã tính (cap).
+    $voucherEntries=array_filter($coupon['vouchers']??[],fn($entry)=>!empty($entry['ok']));
+    foreach($voucherEntries as $voucherEntry){
+        $voucherUse=voucher_redeem(
+            (string)$voucherEntry['code'],
+            (int)$orderMemberId,
+            $oid,
+            (int)round($subtotal),
+            (int)round($coupon['promo_discount']),
+            (int)$voucherEntry['discount'],
+            $cart
+        );
+        if((int)$voucherUse['discount']!==(int)$voucherEntry['discount']){
+            throw new RuntimeException('coupon_changed');
+        }
+    }
+    if($voucherEntries){
+        // Voucher tặng thêm vào ví / quà nhận tại quán: ghi nhận cho đơn này (lib/voucher_rewards.php).
+        voucher_grant_order_rewards($oid,$orderMemberId!==null?(int)$orderMemberId:null,$voucherEntries);
+    }
     $st2=$pdo->prepare('INSERT INTO order_items(order_id,product_id,standalone_topping_id,product_name,cup_size,base_price,ice_choice,sugar_choice,toppings_text,unit_price,discount_amount,qty,line_total,group_member_name,group_member_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
     $itemIds=[];
     foreach($cart as $key=>$r){
@@ -105,6 +131,27 @@ try{
         $standaloneId=!empty($r['standalone_topping_id'])?(int)$r['standalone_topping_id']:null;
         $st2->execute([$oid,$productId,$standaloneId,$r['name'],$r['cup_size']??null,$r['base_price'],$r['ice']??'',$r['sugar']??'',$tops,$r['unit_price'],$lineDiscount,$r['qty'],max(0,$lineOriginal-$lineDiscount),$r['group_member_name']??null,$r['group_member_id']??null]);
         $itemIds[$key]=(int)$pdo->lastInsertId();
+    }
+    // VOUCHER-TEMP: quà tặng của mã giảm giá (Tặng nước) lưu thành dòng 0đ, giống quà Mini Game:
+    // base_price = giá gốc, discount_amount = giá gốc × số lượng, line_total = 0. Không đổi tiền đơn.
+    $voucherGiftSt=$pdo->prepare('INSERT INTO order_items(order_id,product_id,standalone_topping_id,product_name,cup_size,base_price,ice_choice,sugar_choice,toppings_text,unit_price,discount_amount,qty,line_total) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)');
+    foreach($coupon['voucher_gifts']??[] as $voucherGift){
+        // Quà nước: product_id; quà topping: standalone_topping_id (giống quà Mini Game).
+        $voucherGiftSt->execute([
+            $oid,
+            $voucherGift['product_id']!==null?(int)$voucherGift['product_id']:null,
+            $voucherGift['topping_id']!==null?(int)$voucherGift['topping_id']:null,
+            '🎁 Quà tặng: '.$voucherGift['name'],
+            null,
+            $voucherGift['price'],
+            '',
+            '',
+            '',
+            0,
+            $voucherGift['price']*$voucherGift['qty'],
+            $voucherGift['qty'],
+            0
+        ]);
     }
     // Đơn có combo: ghi thêm chi tiết combo / nhóm món (order_items ở trên vẫn đủ dữ liệu như trước).
     occ_save($oid,$cart,$coupon,$itemIds);
@@ -147,7 +194,7 @@ try{
 // The order is committed. A notification failure must never turn it into a failed checkout.
 hcq_saved($checkoutToken,$no);unset($_SESSION['checkout_drafts'][$checkoutContext],$_SESSION['checkout_errors'][$checkoutContext]);
 if($gameSessionId!=='')unset($_SESSION[HCGS_KEY]);
-if($groupId===''){$_SESSION['cart']=[]; clear_coupon();unset($_SESSION['promotion_mode']);}
+if($groupId===''){$_SESSION['cart']=[]; clear_coupon();unset($_SESSION['promotion_mode']);voucher_clear_session();/* VOUCHER-TEMP */}
 // Tracking: đơn đã COMMIT thành công thì server tự ghi, web không gửi event này.
 htk_server_event('order',$orderMemberId,$groupId);
 $_SESSION['last_order_no']=$no;

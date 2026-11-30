@@ -9,7 +9,7 @@ if (!file_exists(__DIR__ . '/config.local.php')) {
 }
 require __DIR__ . '/config.local.php';
 
-date_default_timezone_set(APP_TIMEZONE ?? 'Asia/Taipei');
+date_default_timezone_set(defined('APP_TIMEZONE') ? APP_TIMEZONE : 'Asia/Ho_Chi_Minh');
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_name('drink_order_sid');

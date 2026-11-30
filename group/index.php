@@ -111,7 +111,7 @@ unset($_SESSION['hyg_order_success']);
   <?php elseif ($invited): ?>
     <section class="hyg-welcome hyg-card"><span class="hyg-eyebrow"><?= e(gt('join_title')) ?></span>
       <h1><?= e($invited['title']) ?></h1>
-      <p class="hyg-deadline-note"><?= e(gt('expires')) ?> <?= e(date('m/d H:i T', strtotime($invited['expires_at'] . ' UTC'))) ?></p>
+      <p class="hyg-deadline-note"><?= e(gt('expires')) ?> <?= e(date('m/d H:i T', strtotime($invited['expires_at']))) ?></p>
       <form method="post" action="<?= e(base_url('group/action.php')) ?>" class="hyg-form"><?= csrf_field() ?><input type="hidden" name="action" value="join"><input type="hidden" name="invite" value="<?= e($invite) ?>"><label><?= e(gt('nickname')) ?><input name="nickname" required maxlength="32" autocomplete="nickname" value="<?= e($memberNickname) ?>"></label><small><?= e(gt('nickname_hint')) ?></small><button class="btn primary block" type="submit"><?= e(gt('join')) ?></button></form>
     </section>
   <?php else: ?>
@@ -145,7 +145,7 @@ unset($_SESSION['hyg_order_success']);
 <?php /* TẠM ẨN "Nhóm của tôi" (đã đưa sang trang giỏ hàng cart.php)
     <section class="hyg-card">
       <h2><?= e(gt('my_groups')) ?></h2><?php if (!$rooms): ?><p class="hyg-muted"><?= e(gt('no_groups')) ?></p><?php endif; ?><div class="hyg-room-list"><?php foreach ($rooms as $room): $s = $room['status'];
-                                                                                                                                                            if (in_array($s, ['open', 'locked'], true) && strtotime($room['expires_at'] . ' UTC') <= time()) $s = 'expired'; ?><a href="<?= e(hyg_room_url($room['public_id'])) ?>"><strong><?= e($room['title']) ?></strong><span class="hyg-status"><?= e(gt($s)) ?></span></a><?php endforeach; ?></div>
+                                                                                                                                                            if (in_array($s, ['open', 'locked'], true) && strtotime($room['expires_at']) <= time()) $s = 'expired'; ?><a href="<?= e(hyg_room_url($room['public_id'])) ?>"><strong><?= e($room['title']) ?></strong><span class="hyg-status"><?= e(gt($s)) ?></span></a><?php endforeach; ?></div>
     </section>
 */ ?>
   <?php endif; ?>

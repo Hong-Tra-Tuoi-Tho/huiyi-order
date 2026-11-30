@@ -59,10 +59,12 @@ function htow_transition(int $orderId,mixed $target,mixed $version,mixed $reason
         if($order['status']===$target){$pdo->commit();return;}
         if(!in_array($target,htow_targets($order['status']),true))htow_fail('status_transition_error');
         $pdo->prepare('UPDATE orders SET status=?,status_version=status_version+1 WHERE id=? AND status_version=?')->execute([$target,$orderId,$version]);
-        $pdo->prepare('INSERT INTO order_status_events(order_id,from_status,to_status,from_version,to_version,admin_id,partner_id,reason,created_at) VALUES(?,?,?,?,?,?,?,?,UTC_TIMESTAMP())')->execute([$orderId,$order['status'],$target,$version,(int)$version+1,$adminId,$partnerId,$reason]);
+        $pdo->prepare('INSERT INTO order_status_events(order_id,from_status,to_status,from_version,to_version,admin_id,partner_id,reason,created_at) VALUES(?,?,?,?,?,?,?,?,NOW())')->execute([$orderId,$order['status'],$target,$version,(int)$version+1,$adminId,$partnerId,$reason]);
         if($target==='cancelled'){
             // A cancelled group order must not keep the referral points it earned on submit.
             hym_group_referral_revoke($orderId);
+            // VOUCHER-TEMP: hủy đơn KHÔNG hoàn mã (mã vẫn tính đã dùng); chỉ thu hồi quà đi kèm chưa phát để nhân viên không phát nhầm.
+            if(function_exists('voucher_reward_grants_cancel'))voucher_reward_grants_cancel($orderId);
             $r=hyg_one('SELECT * FROM transfer_order_receipts WHERE order_id=? FOR UPDATE',[$orderId]);
             if($r){$after=$r;$after['version']=(int)$r['version']+1;$pdo->prepare('UPDATE transfer_order_receipts SET version=version+1 WHERE order_id=?')->execute([$orderId]);htp_event($orderId,'cancelled',$r,$after,$adminId,$reason);}
         }

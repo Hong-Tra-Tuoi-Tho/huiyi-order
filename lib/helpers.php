@@ -309,7 +309,10 @@ function cart_coupon_summary(?array $cart = null): array
     $cart = $cart ?? ($_SESSION['cart'] ?? []);
     $code = active_coupon_code();
     if (function_exists('promotion_cart_mode') && !in_array(promotion_cart_mode(), ['buy4get1', 'reward'], true)) $code = '';
-    return calculate_cart_coupon_summary($cart, $code !== '' ? coupon_record($code) : null);
+    $summary = calculate_cart_coupon_summary($cart, $code !== '' ? coupon_record($code) : null);
+    // VOUCHER-TEMP: cộng thêm mã giảm giá (giỏ cá nhân) vào discount / line_discounts; ưu đãi gốc giữ ở promo_discount.
+    if (function_exists('voucher_apply_to_summary')) $summary = voucher_apply_to_summary($cart, $summary);
+    return $summary;
 }
 /** Pure calculation reused by private and group carts; never reads another member's session. */
 function calculate_cart_coupon_summary(array $cart, ?array $record, ?array $giftLineKeys = null): array
