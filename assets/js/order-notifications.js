@@ -48,7 +48,8 @@
   for (const key of ['enable', 'disable', 'test', 'delay', 'refresh', 'install', 'wake']) { const b = node('button', t[key]); b.type = 'button'; b.dataset.action = key; controls[key] = b; actions.append(b); }
   panel.append(actions, node('h3', t.records)); const records = node('div', t.none, 'hq-push-records'); panel.append(records); document.body.append(panel);
   const pill = node('div', t.checking, 'hq-connection-status'); pill.setAttribute('role', 'status');
-  const main = document.querySelector('main'); if (main) main.prepend(pill);
+  // Dòng "Kết nối bình thường · Đơn chờ nhận N" không còn hiện trên đầu trang. Phần tử vẫn được giữ (không gắn vào trang)
+  // để các hàm cập nhật trạng thái bên dưới chạy bình thường; trạng thái mạng vẫn xem được trong hộp thoại cài đặt thông báo.
   function say(text, error = false) { message.textContent = text; message.classList.toggle('hq-error', error); }
   function pushButtonText(ready) {
     const label = btn?.querySelector('[data-push-label]') || btn?.querySelector('span');

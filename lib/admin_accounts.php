@@ -39,11 +39,20 @@ function haa_sign_in(string $username,string $password): bool {
  session_regenerate_id(true);$_SESSION['admin_id']=(int)$row['id'];$_SESSION['admin_user']=$row['username'];$_SESSION['admin_auth_version']=(int)$row['auth_version'];return true;
 }
 function haa_owner(): bool {return (haa_current()['role']??'')==='owner';}
+/** Phân quyền theo chức vụ (lib/permissions.php) đã sẵn sàng chưa. Chưa thì dùng 3 vai trò cố định như trước. */
+function haa_rbac_ready(): bool {return function_exists('hrp_tables_ready')&&hrp_tables_ready();}
+/** Chức vụ hợp lệ: có trong bảng roles (guard admin), hoặc 3 vai trò cố định khi chưa có bảng. */
+function haa_role_known(string $role): bool {
+ if(haa_rbac_ready())return hrp_role_exists('admin',$role);
+ return in_array($role,['owner','admin','operator'],true);
+}
+/** Cột admins.role chỉ nhận 3 giá trị cũ để các đoạn code cũ còn chạy. Chức vụ tự tạo ghi mức thấp nhất (operator), quyền thật nằm ở account_roles. */
+function haa_legacy_role(string $role): string {return in_array($role,['owner','admin','operator'],true)?$role:'operator';}
 function require_owner(): void {require_admin();if(!haa_owner()){http_response_code(403);echo e(haa_t('forbidden'));exit;}}
 function haa_text(mixed $value,int $limit): string {if(!is_string($value)||!preg_match('//u',$value)||preg_match('/[\x00-\x1F\x7F]/',$value))haa_fail('invalid');$v=trim($value);if(preg_match_all('/./us',$v)>$limit)haa_fail('invalid');return $v;}
 function haa_credentials(array $input,bool $new): array {
  $username=haa_text($input['username']??'',80);if(!preg_match('/^[A-Za-z0-9][A-Za-z0-9_.@-]{2,79}$/D',$username))haa_fail('username_help');
- $name=haa_text($input['display_name']??'',120);$role=$input['role']??'admin';if(!is_string($role)||!in_array($role,['owner','admin','operator'],true))haa_fail('invalid');
+ $name=haa_text($input['display_name']??'',120);$role=$input['role']??'admin';if(!is_string($role)||!haa_role_known($role))haa_fail('invalid');
  $password=$input['password']??'';$confirm=$input['password_confirm']??'';
  if(!is_string($password)||!is_string($confirm)||!preg_match('//u',$password)||str_contains($password,"\0"))haa_fail('password_help');
  if($new||$password!==''){if(preg_match_all('/./us',$password)<8||strlen($password)>72)haa_fail('password_help');if(!hash_equals($password,$confirm))haa_fail('password_match');}
@@ -63,13 +72,21 @@ function haa_change(string $action,array $input): int {
    $removingOwner=$target['role']==='owner'&&($action==='delete'||$values['role']!=='owner');if($removingOwner&&count(array_filter($all,fn($r)=>$r['role']==='owner'))<=1)haa_fail('last_owner');
   }
   $before=$target?haa_dto($target):null;
+  if($before&&haa_rbac_ready())$before['role']=(string)(hrp_account_role_code('admin',$id)??$before['role']);
   if($action==='create'){
-   haa_query('INSERT INTO admins(username,password_hash,display_name,role) VALUES(?,?,?,?)',[$values['username'],password_hash($values['password'],PASSWORD_DEFAULT),$values['display_name'],$values['role']]);$id=(int)$pdo->lastInsertId();
+   haa_query('INSERT INTO admins(username,password_hash,display_name,role) VALUES(?,?,?,?)',[$values['username'],password_hash($values['password'],PASSWORD_DEFAULT),$values['display_name'],haa_legacy_role($values['role'])]);$id=(int)$pdo->lastInsertId();
   }elseif($action==='update'){
    $hash=$values['password']===''?$target['password_hash']:password_hash($values['password'],PASSWORD_DEFAULT);
-   haa_query('UPDATE admins SET username=?,password_hash=?,display_name=?,role=?,auth_version=auth_version+1 WHERE id=?',[$values['username'],$hash,$values['display_name'],$values['role'],$id]);
+   haa_query('UPDATE admins SET username=?,password_hash=?,display_name=?,role=?,auth_version=auth_version+1 WHERE id=?',[$values['username'],$hash,$values['display_name'],haa_legacy_role($values['role']),$id]);
   }else{haa_query('DELETE FROM admins WHERE id=?',[$id]);}
+  // Phân quyền theo chức vụ: cùng transaction với thay đổi tài khoản.
+  if(haa_rbac_ready()){
+   require_once __DIR__.'/permission_manage.php';
+   if($action==='delete')hrp_clear_account('admin',$id);
+   else hrp_set_account_role('admin',$actor['id'],$id,$values['role']);
+  }
   $after=$action==='delete'?null:haa_dto(haa_query('SELECT * FROM admins WHERE id=?',[$id])->fetch());
+  if($after&&haa_rbac_ready())$after['role']=$values['role'];
   // Audit only non-secret identity and role; never password or password hash.
   haa_query('INSERT INTO admin_account_audit(actor_id,target_id,action,before_json,after_json) VALUES(?,?,?,?,?)',[$actor['id'],$id,$action,$before?json_encode($before,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE):null,$after?json_encode($after,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE):null]);
   $pdo->commit();if($id===$actor['id']&&$action!=='create')haa_clear_session();return $id;

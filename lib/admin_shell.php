@@ -46,16 +46,61 @@ function has_navigation(): array {
   ['settings.php','系統設定','Thiết lập','Settings','settings',['settings.php']],
   ['developer.php','開發文件','Nhà phát triển','Developer','book',['developer.php']],
   ['accounts.php','帳號管理','Tài khoản','Accounts','shield',['accounts.php']]]]];
+ // Phân quyền theo chức vụ: mỗi mục menu chỉ hiện khi tài khoản được phép vào route của mục đó
+ // (tài khoản -> account_roles -> chức vụ -> role_permissions, cộng quyền riêng). Dùng chung hrp_route_decision với việc chặn trang.
+ if(haa_rbac_ready()){
+  $id=(int)(haa_current()['id']??0);
+  $visible=[];
+  foreach($groups as $group){
+   $items=[];
+   foreach($group[3] as $item){
+    // Trang tài khoản vẫn chỉ dành cho chủ sở hữu (admin/accounts.php có kiểm tra riêng).
+    if($item[0]==='accounts.php'){
+     if(haa_owner())$items[]=$item;
+     continue;
+    }
+    if(hrp_route_decision('admin',$id,has_item_route($item[0]))['allow'])$items[]=$item;
+   }
+   if($items){
+    $group[3]=$items;
+    $visible[]=$group;
+   }
+  }
+  return $visible;
+ }
  if(admin_is_operator())return [$groups[0]];
  if(!haa_owner())array_pop($groups[3][3]);return $groups;
 }
+/** Route (tính từ thư mục gốc) của một mục menu, ví dụ products.php thành admin/products.php, ../mobile-admin/index.php thành mobile-admin/index.php. */
+function has_item_route(string $url): string {
+ return (string)hrp_normalize_route('admin/'.$url);
+}
+/** Địa chỉ của mục menu đầu tiên mà tài khoản được vào, trừ trang đơn hàng (dùng khi chức vụ không có quyền vào trang đơn hàng). Không có thì null. */
+function has_first_allowed_url(): ?string {
+ foreach(has_navigation() as $group){
+  foreach($group[3] as $item){
+   if($item[0]==='index.php')continue;
+   return $item[0][0]==='.'?base_url('mobile-admin/index.php'):base_url('admin/'.$item[0]);
+  }
+ }
+ return null;
+}
+/** Tên chức vụ của tài khoản đang đăng nhập: lấy từ account_roles (chức vụ hệ thống theo ngôn ngữ, chức vụ tự tạo theo tên đã đặt). */
+function has_role_label(?array $me): string {
+ $legacy=haa_t($me['role']??'admin');
+ if(!haa_rbac_ready()||$me===null)return $legacy;
+ $info=hrp_account_role_info('admin',(int)$me['id']);
+ if($info===null)return $legacy;
+ if((int)$info['is_system']===1&&in_array($info['code'],['owner','admin','operator'],true))return haa_t($info['code']);
+ return (string)$info['name'];
+}
 function has_sidebar(string $title): void {
- $me=haa_current();$display=trim($me['display_name']??'')?:($me['username']??'');preg_match('/^./u',$display,$initial);
+ $me=haa_current();$display=trim($me['display_name']??'')?:($me['username']??'');preg_match('/^./u',$display,$initial);$roleLabel=has_role_label($me);
  ?><a class="admin-skip" href="#admin-main"><?=e(has_label('跳至主要內容','Đến nội dung chính','Skip to content'))?></a>
  <aside class="admin-sidebar" id="admin-sidebar"><a class="admin-sidebar-brand" href="<?=e(base_url('admin/index.php'))?>"><span class="admin-brand-word">HUIYI</span><span><?=e(store_name())?></span><small><?=e(has_label('訂單管理','Quản lý đơn hàng','Order management'))?></small></a>
  <nav class="admin-shell-nav" aria-label="<?=e(t('hq_admin'))?>"><?php foreach(has_navigation() as [$zh,$vi,$en,$items]):$group=has_label($zh,$vi,$en);?><section class="admin-nav-group"><h2><?=e($group)?></h2><div class="admin-nav-grid"><?php foreach($items as [$url,$zh,$vi,$en,$icon,$active]):$label=has_label($zh,$vi,$en);$isActive=in_array(basename($_SERVER['SCRIPT_NAME']??''),$active,true);?><a class="admin-tile<?=$isActive?' active':''?>" href="<?=e($url[0]==='.'?base_url('mobile-admin/index.php'):base_url('admin/'.$url))?>"<?=$isActive?' aria-current="page"':''?>><span class="admin-tile-icon"><?=has_icon($icon)?></span><strong><?=e($label)?></strong></a><?php endforeach;?></div></section><?php endforeach;?></nav>
- <div class="admin-sidebar-user"><span class="admin-avatar"><?=e($initial[0]??'H')?></span><div><strong><?=e($display)?></strong><small><?=e(haa_t($me['role']??'admin'))?></small></div><a href="<?=e(base_url('admin/logout.php'))?>" aria-label="<?=e(t('logout'))?>"><?=has_icon('logout')?></a></div></aside>
+ <div class="admin-sidebar-user"><span class="admin-avatar"><?=e($initial[0]??'H')?></span><div><strong><?=e($display)?></strong><small><?=e($roleLabel)?></small></div><a href="<?=e(base_url('admin/logout.php'))?>" aria-label="<?=e(t('logout'))?>"><?=has_icon('logout')?></a></div></aside>
  <button class="admin-sidebar-overlay" type="button" aria-label="<?=e(has_label('關閉導覽','Đóng trình đơn','Close navigation'))?>" hidden></button>
- <header class="admin-shell-top"><div class="admin-shell-context"><button class="admin-menu-button" type="button" aria-controls="admin-sidebar" aria-expanded="true" aria-label="<?=e(has_label('切換功能選單','Mở hoặc đóng trình đơn','Toggle navigation'))?>" hidden><?=has_icon('menu')?></button><div><small><?=e(t('headquarters'))?></small><strong><?=e($title)?></strong></div><span class="admin-role-pill"><?=e(haa_t($me['role']??'admin'))?></span></div><div class="admin-shell-actions"><button class="admin-push-button" id="admin-push-enable" type="button"><?=has_icon('mobile')?><span data-push-label><?=e(t('enable_mobile_push'))?></span></button><button class="admin-sound-button" id="admin-sound-enable" type="button"><?=has_icon('bell')?><span data-sound-label><?=e(t('enable_sound'))?></span></button><?=language_switcher('language-switcher admin-langs')?></div></header>
+ <header class="admin-shell-top"><div class="admin-shell-context"><button class="admin-menu-button" type="button" aria-controls="admin-sidebar" aria-expanded="true" aria-label="<?=e(has_label('切換功能選單','Mở hoặc đóng trình đơn','Toggle navigation'))?>" hidden><?=has_icon('menu')?></button><div><small><?=e(t('headquarters'))?></small><strong><?=e($title)?></strong></div><span class="admin-role-pill"><?=e($roleLabel)?></span></div><div class="admin-shell-actions"><button class="admin-push-button" id="admin-push-enable" type="button"><?=has_icon('mobile')?><span data-push-label><?=e(t('enable_mobile_push'))?></span></button><button class="admin-sound-button" id="admin-sound-enable" type="button"><?=has_icon('bell')?><span data-sound-label><?=e(t('enable_sound'))?></span></button><?=language_switcher('language-switcher admin-langs')?></div></header>
  <?php
 }

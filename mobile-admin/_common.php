@@ -54,4 +54,4 @@ function ma_header(string $title=''): void {
     <div class="ma-alert" id="ma-alert" hidden><div><small><?=e(ma_t('new_alert'))?></small><strong data-alert-title></strong><span data-alert-meta></span></div><div class="ma-alert-actions"><a data-alert-view class="ma-btn primary" href="#"><?=e(ma_t('view'))?></a><button data-alert-stop class="ma-btn" type="button"><?=e(ma_t('stop'))?></button></div></div>
     <main class="ma-main"><?php
 }
-function ma_footer(): void { ?><footer class="ma-footer">Mobile Order Desk · v1.2 · App v19.15.0 / Push Core v19.1</footer></main><script src="<?=e(ma_url('app.js?v=1.1'))?>"></script><?php hqp_ui_config('mobile'); ?></body></html><?php }
+function ma_footer(): void { ?><footer class="ma-footer">Mobile Order Desk · v1.2 · App v19.15.0 / Push Core v19.1</footer></main><script src="<?=e(ma_url('app.js?v=1.1'))?>"></script><?php hqp_ui_config('mobile'); if (function_exists('hrp_ui_lock_render')) hrp_ui_lock_render(); ?></body></html><?php }

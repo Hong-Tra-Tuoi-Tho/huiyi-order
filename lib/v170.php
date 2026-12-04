@@ -49,19 +49,6 @@ function ensure_v170_schema(): void {
             KEY idx_game_wallet(wallet_token),
             CONSTRAINT fk_game_wallet FOREIGN KEY(wallet_token) REFERENCES game_wallets(wallet_token) ON DELETE CASCADE ON UPDATE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-        db()->exec("CREATE TABLE IF NOT EXISTS customer_coupons (
-            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-            wallet_token VARCHAR(64) NOT NULL,
-            code VARCHAR(80) NOT NULL UNIQUE,
-            coupon_type VARCHAR(30) NOT NULL DEFAULT 'fixed_drink',
-            amount DECIMAL(12,2) NOT NULL DEFAULT 0,
-            used_order_id BIGINT UNSIGNED NULL,
-            used_at DATETIME NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            KEY idx_coupon_wallet(wallet_token),
-            KEY idx_coupon_used(used_order_id),
-            CONSTRAINT fk_coupon_wallet FOREIGN KEY(wallet_token) REFERENCES game_wallets(wallet_token) ON DELETE CASCADE ON UPDATE CASCADE
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     } catch(Throwable $e) {}
 
     try {
@@ -228,7 +215,7 @@ function available_game_coupons(?string $token=null): array {
     $token=$token??customer_game_wallet_token(false);
     if($token===''||!hym_reward_wallet_accessible($token)) return [];
     try{
-        $sql=function_exists('hgr_coupon_record')?"SELECT c.id,c.code,c.coupon_type,c.amount,c.used_order_id,c.used_at,c.created_at,d.reward_json,d.expires_at FROM customer_coupons c LEFT JOIN game_coupon_details d ON d.coupon_id=c.id WHERE c.wallet_token=? AND c.used_order_id IS NULL AND (c.coupon_type<>'game_reward' OR d.expires_at>NOW()) ORDER BY c.id DESC":"SELECT id,code,coupon_type,amount,used_order_id,used_at,created_at FROM customer_coupons WHERE wallet_token=? AND used_order_id IS NULL ORDER BY id DESC";
+        $sql=hgv_select_sql()."WHERE a.wallet_token=? AND a.status='granted' AND (v.end_at IS NULL OR v.end_at>NOW()) ORDER BY v.id DESC";
         $st=db()->prepare($sql);
         $st->execute([$token]);
         $rows=$st->fetchAll();foreach($rows as &$row)if($row['coupon_type']==='game_reward')$row['reward']=json_decode($row['reward_json']??'',true);unset($row);return $rows;
@@ -253,8 +240,8 @@ function complete_game_play(string $token): array {
         $amount=game_reward_amount();
         $code='';
         if($amount>0){
-            do { $code='GAME-'.strtoupper(substr(bin2hex(random_bytes(6)),0,12)); $chk=$pdo->prepare('SELECT COUNT(*) FROM customer_coupons WHERE code=?');$chk->execute([$code]); } while((int)$chk->fetchColumn()>0);
-            $pdo->prepare("INSERT INTO customer_coupons(wallet_token,code,coupon_type,amount) VALUES(?,?,'fixed_drink',?)")->execute([$token,$code,$amount]);
+            do { $code='GAME-'.strtoupper(substr(bin2hex(random_bytes(6)),0,12)); } while(hgv_code_exists($code));
+            hgv_issue($token,$code,(int)round((float)$amount),null,null);
         }
         $pdo->commit();
         return ['ok'=>true,'coupon_code'=>$code,'coupon_amount'=>$amount];
@@ -268,10 +255,8 @@ function mark_customer_coupon_used(string $code,int $orderId): bool {
     try{
         if($own)$pdo->beginTransaction();
         if(!hym_reward_wallet_accessible($token,true)){if($own)$pdo->rollBack();return false;}
-        $sql=function_exists('hgr_coupon_record')?"UPDATE customer_coupons c LEFT JOIN game_coupon_details d ON d.coupon_id=c.id SET c.used_order_id=?,c.used_at=NOW() WHERE c.code=? AND c.wallet_token=? AND c.used_order_id IS NULL AND (c.coupon_type<>'game_reward' OR d.expires_at>NOW())":'UPDATE customer_coupons SET used_order_id=?,used_at=NOW() WHERE code=? AND wallet_token=? AND used_order_id IS NULL';
-        $st=$pdo->prepare($sql);
-        $st->execute([$orderId,strtoupper(trim($code)),$token]);
-        $used=$st->rowCount()===1;if($own)$pdo->commit();return $used;
+        $used=hgv_use(strtoupper(trim($code)),$token,$orderId);
+        if($own)$pdo->commit();return $used;
     }catch(Throwable $e){if($own&&$pdo->inTransaction())$pdo->rollBack();return false;}
 }
 

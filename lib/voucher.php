@@ -19,6 +19,7 @@
 
 require_once __DIR__ . '/voucher_grant.php';
 require_once __DIR__ . '/voucher_rewards.php';
+require_once __DIR__ . '/game_vouchers.php';
 
 const VOUCHER_MAX_PER_ORDER_DEFAULT = 3;
 const VOUCHER_MAX_PER_ORDER_LIMIT = 10;
@@ -65,11 +66,13 @@ function voucher_schema(): void
             "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ($in)"
         )->fetchColumn();
         if ($have === count(VOUCHER_TABLES)) {
+            voucher_schema_upgrade();
             return;
         }
         $sql = (string)file_get_contents(__DIR__ . '/voucher_schema.sql');
         // Bỏ chú thích "-- ..." (cả cuối dòng) rồi tách từng câu lệnh theo dấu ;
-        $sql = preg_replace('/--[^
+        $sql = preg_replace('/--[^
+
 ]*/', '', $sql);
         foreach (explode(';', $sql) as $statement) {
             $statement = trim($statement);
@@ -78,8 +81,92 @@ function voucher_schema(): void
             }
             db()->exec($statement);
         }
+        voucher_schema_upgrade();
     } catch (Throwable $e) {
         error_log('voucher_schema: ' . $e->getMessage());
+    }
+}
+
+/**
+ * Nâng cấp DB đã có đủ bảng lên cấu trúc mới (mỗi bước tự kiểm tra, chạy lại an toàn).
+ *   1. voucher_assignments: member_id cho phép NULL, thêm source 'game', khóa duy nhất (voucher_id, wallet_token) thay cho wallet_token,
+ *      wallet_token cùng collation với game_wallets + khóa ngoại fk_assign_wallet, CHECK phải có chủ (member_id hoặc wallet_token).
+ *   2. voucher_rewards.kind: thêm 'game_prize'.
+ *   3. voucher_type: thêm loại 'game_coupon' (mã thưởng mini-game, thay cho bảng customer_coupons cũ).
+ * Mỗi bước nằm trong try riêng: một bước lỗi (vd thiếu quyền ALTER) không chặn các bước sau.
+ */
+function voucher_schema_upgrade(): void
+{
+    $pdo = db();
+    $column = function (string $table, string $name) use ($pdo): ?array {
+        $st = $pdo->prepare('SELECT IS_NULLABLE, COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?');
+        $st->execute([$table, $name]);
+        return $st->fetch() ?: null;
+    };
+    $indexExists = function (string $table, string $name) use ($pdo): bool {
+        $st = $pdo->prepare('SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?');
+        $st->execute([$table, $name]);
+        return (int)$st->fetchColumn() > 0;
+    };
+
+    try {
+        $member = $column('voucher_assignments', 'member_id');
+        if ($member !== null && $member['IS_NULLABLE'] === 'NO') {
+            $pdo->exec('ALTER TABLE voucher_assignments MODIFY member_id BIGINT UNSIGNED NULL');
+        }
+        $source = $column('voucher_assignments', 'source');
+        if ($source !== null && !str_contains((string)$source['COLUMN_TYPE'], "'game'")) {
+            $pdo->exec("ALTER TABLE voucher_assignments MODIFY source ENUM('first_login','campaign','manual','rule','game') NOT NULL DEFAULT 'first_login'");
+        }
+        if ($indexExists('voucher_assignments', 'uq_assign_wallet_token')) {
+            $pdo->exec('ALTER TABLE voucher_assignments DROP INDEX uq_assign_wallet_token');
+        }
+        if (!$indexExists('voucher_assignments', 'uq_assign_wallet')) {
+            $pdo->exec('ALTER TABLE voucher_assignments ADD UNIQUE KEY uq_assign_wallet (voucher_id, wallet_token)');
+        }
+        if (!$indexExists('voucher_assignments', 'idx_assign_wallet')) {
+            $pdo->exec('ALTER TABLE voucher_assignments ADD KEY idx_assign_wallet (wallet_token, status)');
+        }
+        // wallet_token cùng charset/collation với game_wallets.wallet_token thì mới tạo được khóa ngoại và JOIN dùng được index.
+        $walletCol = $pdo->query("SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'game_wallets' AND COLUMN_NAME = 'wallet_token'")->fetchColumn();
+        if (is_string($walletCol) && $walletCol !== '') {
+            $mine = $pdo->query("SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'voucher_assignments' AND COLUMN_NAME = 'wallet_token'")->fetchColumn();
+            if ($mine !== $walletCol) {
+                $charset = explode('_', $walletCol)[0];
+                $pdo->exec("ALTER TABLE voucher_assignments MODIFY wallet_token VARCHAR(64) CHARACTER SET $charset COLLATE $walletCol NULL");
+            }
+            $fk = $pdo->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'voucher_assignments' AND CONSTRAINT_NAME = 'fk_assign_wallet'")->fetchColumn();
+            if ((int)$fk === 0) {
+                $pdo->exec('ALTER TABLE voucher_assignments ADD CONSTRAINT fk_assign_wallet FOREIGN KEY (wallet_token) REFERENCES game_wallets (wallet_token) ON DELETE RESTRICT ON UPDATE RESTRICT');
+                // Không dùng CASCADE: MySQL cấm cột có CHECK (chk_assign_owner) đồng thời nằm trong khóa ngoại CASCADE. Code không xóa / đổi token của game_wallets.
+            }
+        }
+        $check = $pdo->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'voucher_assignments' AND CONSTRAINT_NAME = 'chk_assign_owner'")->fetchColumn();
+        if ((int)$check === 0) {
+            $pdo->exec('ALTER TABLE voucher_assignments ADD CONSTRAINT chk_assign_owner CHECK (member_id IS NOT NULL OR wallet_token IS NOT NULL)');
+        }
+    } catch (Throwable $e) {
+        error_log('voucher_schema_upgrade assignments: ' . $e->getMessage());
+    }
+
+    try {
+        $kind = $column('voucher_rewards', 'kind');
+        if ($kind !== null && !str_contains((string)$kind['COLUMN_TYPE'], "'game_prize'")) {
+            $pdo->exec("ALTER TABLE voucher_rewards MODIFY kind ENUM('cheapest_free','gift_drink','gift_topping','game_chance','pickup_gift','voucher','game_prize') NOT NULL");
+        }
+    } catch (Throwable $e) {
+        error_log('voucher_schema_upgrade rewards: ' . $e->getMessage());
+    }
+
+    try {
+        $status = $column('voucher_type', 'status') !== null ? 'pending' : null;
+        if ($status !== null) {
+            $pdo->exec("INSERT IGNORE INTO voucher_type (type_key, label_vi, label_en, label_zh, group_key, description, status)
+                        VALUES ('game_coupon', 'Mã thưởng mini-game', 'Mini-game coupon', '小遊戲優惠券', 'gift',
+                                'Hệ thống tự tạo mỗi lần khách trúng thưởng mini-game. Không tạo tay, không hiện ở trang quản lý mã.', 'pending')");
+        }
+    } catch (Throwable $e) {
+        error_log('voucher_schema_upgrade type: ' . $e->getMessage());
     }
 }
 
@@ -211,7 +298,9 @@ function voucher_types(): array
                 : "'active' AS status, NULL AS admin_id, NULL AS updated_at, NULL AS admin_name";
             $sql = 'SELECT d.type_key, d.label_vi, d.label_en, d.label_zh, d.group_key, d.description, ' . $statusSql . ',
                            (SELECT COUNT(*) FROM vouchers v WHERE v.type = d.type_key) AS used_count
-                    FROM voucher_type d ORDER BY d.group_key, d.type_key';
+                    FROM voucher_type d
+                    WHERE d.type_key <> \'game_coupon\'
+                    ORDER BY d.group_key, d.type_key';
             foreach (db()->query($sql)->fetchAll() as $row) {
                 $cache[$row['type_key']] = voucher_type_localize($row);
             }

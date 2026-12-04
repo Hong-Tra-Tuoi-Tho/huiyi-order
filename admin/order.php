@@ -56,7 +56,7 @@ admin_header(t('order_no') . ' ' . $o['order_no']);
 <?= htp_render_staff($o) ?>
 <?php if (!empty($o['group_title'])): ?><section class="panel">
     <h2><?= e(gt('title')) ?></h2><strong><?= e($o['group_title']) ?></strong>
-    <p class="muted"><?= e(gt('rules')) ?></p>
+    <!-- <p class="muted"><?= e(gt('rules')) ?></p> -->
   </section><?php endif; ?>
 <?php $groupPayment = hyg_order_payment_summary($o);
 if ($groupPayment): ?><section class="panel"><?= hyg_render_payment_overview($groupPayment) ?></section><?php endif; ?>

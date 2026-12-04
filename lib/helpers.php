@@ -278,7 +278,7 @@ function coupon_record(string $code): ?array
         if ($token !== '') {
             try {
                 if (!hym_reward_wallet_accessible($token)) return null;
-                $st = db()->prepare('SELECT id,code,coupon_type,amount FROM customer_coupons WHERE code=? AND wallet_token=? AND used_order_id IS NULL LIMIT 1');
+                $st = db()->prepare(hgv_select_sql() . "WHERE v.code=? AND a.wallet_token=? AND a.status='granted' LIMIT 1");
                 $st->execute([$code, $token]);
                 $r = $st->fetch();
                 if ($r) return function_exists('hgr_coupon_record') ? hgr_coupon_record($r) : ['code' => $r['code'], 'type' => $r['coupon_type'], 'amount' => (float)$r['amount'], 'source' => 'game'];
