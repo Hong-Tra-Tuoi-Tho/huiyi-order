@@ -17,7 +17,7 @@ try {
 } catch (Throwable $e) {
 }
 try {
-    $coupons = db()->query('SELECT c.*,d.reward_json,d.expires_at FROM customer_coupons c LEFT JOIN game_coupon_details d ON d.coupon_id=c.id ORDER BY c.id DESC LIMIT 100')->fetchAll();
+    $coupons = db()->query(hgv_select_sql() . 'ORDER BY v.id DESC LIMIT 100')->fetchAll();
     foreach ($coupons as &$coupon) if ($coupon['coupon_type'] === 'game_reward') $coupon['reward'] = json_decode($coupon['reward_json'] ?? '', true);
     unset($coupon);
 } catch (Throwable $e) {

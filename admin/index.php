@@ -42,7 +42,7 @@ $listUrl=function(array $overrides=[]):string{
 // 2. XUẤT EXCEL (.xlsx) — theo đúng bộ lọc + sắp xếp đang xem; operator không được xuất như trang đối soát
 // -------------------------------------------------------------
 if(($_GET['export']??'')==='xlsx'){
-    if(admin_is_operator()){http_response_code(403);exit(e(pwf('export_forbidden')));}
+    if(!admin_can('order.export')){http_response_code(403);exit(e(pwf('export_forbidden')));}
     require_once __DIR__.'/../lib/xlsx_export.php';
     $rows=(function()use($listSql,$listArgs,$sorts,$sort){
         $st=db()->prepare($listSql.' ORDER BY '.$sorts[$sort]);$st->execute($listArgs);
@@ -116,7 +116,7 @@ admin_header(t('order_center'));?>
     <div class="aol-actions">
       <button class="btn primary ma-btn" type="submit"><?=e(pwf('filter'))?></button>
       <a class="btn ma-btn" href="<?=e(base_url('admin/index.php'))?>"><?=e(pwf('list_reset'))?></a>
-      <?php if(!admin_is_operator()):?>
+      <?php if(admin_can('order.export')):?>
         <a class="btn ma-btn" href="<?=e($listUrl(['export'=>'xlsx']))?>"><?=e(pwf('list_export_orders'))?></a>
         <a class="btn ma-btn" href="<?=e(base_url('admin/payment_export.php'))?>"><?=e(pwf('export'))?></a>
       <?php endif;?>

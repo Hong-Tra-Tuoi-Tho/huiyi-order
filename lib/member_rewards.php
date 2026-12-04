@@ -51,7 +51,7 @@ function hym_reward_claim_guest(string $guestToken): bool {
         if(!$guest||$guest['member_id']!==null||$guest['claimed_member_id']!==null||$guest['claimed_wallet_token']!==null){if($own)$pdo->commit();return false;}
         $target=hym_reward_member_wallet($memberId,true,true);
         hym_reward_exec('UPDATE game_wallets SET available_chances=available_chances+?,total_earned=total_earned+?,total_played=total_played+? WHERE wallet_token=?',[(int)$guest['available_chances'],(int)$guest['total_earned'],(int)$guest['total_played'],$target]);
-        hym_reward_exec('UPDATE customer_coupons SET wallet_token=? WHERE wallet_token=?',[$target,$guestToken]);
+        hym_reward_exec('UPDATE voucher_assignments SET wallet_token=? WHERE wallet_token=?',[$target,$guestToken]);
         hym_reward_exec('UPDATE game_plays SET wallet_token=? WHERE wallet_token=?',[$target,$guestToken]);
         hym_reward_exec('UPDATE game_wallets SET claimed_member_id=?,claimed_wallet_token=?,claimed_at=NOW(),claimed_chances=available_chances,claimed_earned=total_earned,claimed_played=total_played,available_chances=0,total_earned=0,total_played=0 WHERE wallet_token=?',[$memberId,$target,$guestToken]);
         if($own)$pdo->commit();return true;

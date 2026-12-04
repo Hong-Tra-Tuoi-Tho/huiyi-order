@@ -3,7 +3,7 @@ require __DIR__.'/../lib/bootstrap.php';
 require __DIR__.'/../lib/layout.php';
 require_once __DIR__.'/../lib/order_workflow.php';
 require_admin();
-if(admin_is_operator()){http_response_code(403);exit(e(pwf('export_forbidden')));}
+if(!admin_can('order.export')){http_response_code(403);exit(e(pwf('export_forbidden')));}
 header('Cache-Control: private, no-store');
 $error='';$from=$_GET['date_from']??date('Y-m-01');$to=$_GET['date_to']??date('Y-m-d');$account=$_GET['account']??'';
 $accounts=hyg_all("SELECT DISTINCT account_code FROM transfer_payment_events WHERE account_code IS NOT NULL ORDER BY account_code");

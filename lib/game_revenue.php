@@ -52,20 +52,21 @@ function hgr_revenue_panel(): void
 
     // Mọi coupon game đã dùng (một đơn có thể dùng nhiều coupon); bỏ đơn đã hủy.
     // Ly tặng có giá 0đ, phần giảm nằm ở order_items.discount_amount của dòng quà.
-    $sql = "SELECT c.code,
-                   c.amount,
-                   d.reward_json,
+    $sql = "SELECT v.code,
+                   v.value AS amount,
+                   r.config AS reward_json,
                    o.id AS order_id,
                    o.subtotal_amount,
                    o.total_amount,
                    o.created_at,
                    (SELECT COALESCE(SUM(i.discount_amount), 0)
                     FROM order_items i
-                    WHERE i.order_id = o.id AND i.game_reward_code = c.code) AS gift_discount
-            FROM customer_coupons c
-            JOIN game_coupon_details d ON d.coupon_id = c.id
-            JOIN orders o ON o.id = c.used_order_id
-            WHERE c.coupon_type = 'game_reward'
+                    WHERE i.order_id = o.id AND i.game_reward_code = v.code) AS gift_discount
+            FROM vouchers v
+            JOIN voucher_rewards r ON r.voucher_id = v.id AND r.kind = 'game_prize'
+            JOIN voucher_uses u ON u.voucher_id = v.id AND u.status = 'redeemed'
+            JOIN orders o ON o.id = u.order_id
+            WHERE v.type = 'game_coupon'
               AND o.status <> 'cancelled'
               AND o.created_at >= ?
               AND o.created_at < DATE_ADD(?, INTERVAL 1 DAY)";

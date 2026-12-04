@@ -130,7 +130,7 @@ $iposLabel=fn(array $m):string=>($m['ipos_tier']??'')!==''||$m['ipos_points']!==
 // 3. XUẤT EXCEL — theo đúng bộ lọc + sắp xếp; vận hành viên (operator) không được xuất dữ liệu khách
 // -------------------------------------------------------------
 if ($get('export')==='xlsx') {
-    if (admin_is_operator()) { http_response_code(403);exit(e(ma('ml_export_forbidden'))); }
+    if (!admin_can('member.export')) { http_response_code(403);exit(e(ma('ml_export_forbidden'))); }
     require_once __DIR__.'/../lib/xlsx_export.php';
     $rows=(function()use($listSql,$args,$sorts,$sort,$memberDate,$parentLabel){
         $st=db()->prepare($listSql.' ORDER BY '.$sorts[$sort]);$st->execute($args);
@@ -187,7 +187,7 @@ admin_header(ma('members'));
     <div class="mbl-actions">
       <button class="btn primary" type="submit"><?=e(ma('ml_filter'))?></button>
       <a class="btn" href="<?=e(base_url('admin/members.php'))?>"><?=e(ma('ml_reset'))?></a>
-      <?php if(!admin_is_operator()):?><a class="btn" href="<?=e($listUrl(['export'=>'xlsx']))?>"><?=e(ma('ml_export'))?></a><?php endif;?>
+      <?php if(admin_can('member.export')):?><a class="btn" href="<?=e($listUrl(['export'=>'xlsx']))?>"><?=e(ma('ml_export'))?></a><?php endif;?>
       <a class="btn" href="<?=e(base_url('admin/member-settings.php'))?>"><?=e(ma('configuration'))?></a>
     </div>
   </form>

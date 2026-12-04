@@ -28,7 +28,8 @@ INSERT IGNORE INTO voucher_type (type_key, label_vi, label_en, label_zh, group_k
   ('combo_price',   'Đồng giá nhóm món',           'Group flat price',              '組合均一價',   'discount', 'Mua đủ số món trong nhóm thì trả một giá cố định.', 'pending'),
   ('buy_x_get_y',   'Mua X tặng Y',                'Buy X get Y',                   '買 X 送 Y',    'gift',     'Mua đủ X ly thì nhận phần thưởng.', 'active'),
   ('gift',          'Tặng quà (đơn đạt tối thiểu)', 'Gift (minimum order)',         '贈品（滿額）', 'gift',     'Đơn đạt mức tối thiểu thì nhận phần thưởng.', 'active'),
-  ('freeship',      'Miễn phí ship',               'Free shipping',                 '免運費',       'shipping', 'Miễn hoặc giảm phí giao hàng.', 'pending');
+  ('freeship',      'Miễn phí ship',               'Free shipping',                 '免運費',       'shipping', 'Miễn hoặc giảm phí giao hàng.', 'pending'),
+  ('game_coupon',   'Mã thưởng mini-game',         'Mini-game coupon',              '小遊戲優惠券', 'gift',     'Hệ thống tự tạo mỗi lần khách trúng thưởng mini-game. Không tạo tay, không hiện ở trang quản lý mã.', 'pending');
 
 CREATE TABLE IF NOT EXISTS vouchers (
   id             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -70,12 +71,13 @@ CREATE TABLE IF NOT EXISTS vouchers (
 CREATE TABLE IF NOT EXISTS voucher_rewards (
   id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   voucher_id  BIGINT UNSIGNED NOT NULL,
-  kind        ENUM('cheapest_free','gift_drink','gift_topping','game_chance','pickup_gift','voucher') NOT NULL,
+  kind        ENUM('cheapest_free','gift_drink','gift_topping','game_chance','pickup_gift','voucher','game_prize') NOT NULL,
                                                        -- cheapest_free: ly giá thấp nhất trong giỏ miễn phí
                                                        -- gift_drink / gift_topping: tặng món; config: mode (fixed|choose), product_ids | topping_ids
                                                        -- game_chance: cộng lượt chơi minigame
                                                        -- pickup_gift: quà nhận tại quán; config: title, note, partner_code, show_code
                                                        -- voucher: tặng voucher khác vào ví; config: voucher_id
+                                                       -- game_prize: phần thưởng mini-game (chỉ voucher type game_coupon); config: toàn bộ reward_json
   qty         INT UNSIGNED NOT NULL DEFAULT 1,         -- số lượng cho mỗi lần đạt điều kiện
   config      JSON NULL,
   created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -110,19 +112,23 @@ CREATE TABLE IF NOT EXISTS voucher_uses (
   CONSTRAINT fk_use_order   FOREIGN KEY (order_id)   REFERENCES orders(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Ví voucher. Khách thành viên: member_id có giá trị. Khách chưa đăng nhập (mã mini-game): member_id NULL, nhận ra bằng wallet_token
+-- (token ví game, bảng game_wallets). Khi khách đăng nhập và nhận ví, wallet_token đổi sang ví thành viên, member_id vẫn NULL.
 CREATE TABLE IF NOT EXISTS voucher_assignments (
   id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   voucher_id  BIGINT UNSIGNED NOT NULL,                -- voucher được tặng
-  member_id   BIGINT UNSIGNED NOT NULL,                -- khách nhận
-  source      ENUM('first_login','campaign','manual','rule') NOT NULL DEFAULT 'first_login', -- rule: phát tự động theo voucher_grant_rules
+  member_id   BIGINT UNSIGNED NULL,                    -- khách nhận. NULL = khách vãng lai, dùng wallet_token
+  source      ENUM('first_login','campaign','manual','rule','game') NOT NULL DEFAULT 'first_login', -- rule: phát tự động theo voucher_grant_rules | game: trúng thưởng mini-game
   status      ENUM('granted','used','revoked') NOT NULL DEFAULT 'granted',
                                                        -- 'used' phải cập nhật CÙNG transaction với voucher_uses.status='redeemed'
   created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, -- lúc mã được phát cho khách
   used_at     DATETIME NULL,
-  wallet_token VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL, -- token tra cứu voucher trong ví (NULL = chưa cấp)
+  wallet_token VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL, -- token ví game của khách vãng lai (member_id NULL). Cùng charset/collation với game_wallets.wallet_token; khóa ngoại sang game_wallets do voucher_schema_upgrade() thêm (game_wallets tạo ở module khác)
   UNIQUE KEY uq_voucher_member (voucher_id, member_id),
-  UNIQUE KEY uq_assign_wallet_token (wallet_token),
+  UNIQUE KEY uq_assign_wallet (voucher_id, wallet_token),
   KEY idx_member_status (member_id, status),
+  KEY idx_assign_wallet (wallet_token, status),
+  CONSTRAINT chk_assign_owner CHECK (member_id IS NOT NULL OR wallet_token IS NOT NULL),
   CONSTRAINT fk_assign_voucher FOREIGN KEY (voucher_id) REFERENCES vouchers(id),
   CONSTRAINT fk_assign_member  FOREIGN KEY (member_id)  REFERENCES members(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

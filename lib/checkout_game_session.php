@@ -281,7 +281,7 @@ function hcgs_rewards(): ?array
     $rewards = [];
     if ($codes) {
         $in = implode(',', array_fill(0, count($codes), '?'));
-        $st = db()->prepare("SELECT c.code,d.reward_json FROM customer_coupons c LEFT JOIN game_coupon_details d ON d.coupon_id=c.id WHERE c.wallet_token=? AND c.code IN ($in)");
+        $st = db()->prepare("SELECT v.code, r.config AS reward_json FROM voucher_assignments a JOIN vouchers v ON v.id=a.voucher_id AND v.type='game_coupon' LEFT JOIN voucher_rewards r ON r.voucher_id=v.id AND r.kind='game_prize' WHERE a.wallet_token=? AND v.code IN ($in)");
         $st->execute(array_merge([$row['wallet_token']], $codes));
         $found = [];
         foreach ($st->fetchAll() as $r) $found[$r['code']] = json_decode((string)$r['reward_json'], true) ?: [];
@@ -322,7 +322,7 @@ function hcgs_session_coupons(array $row): array
     $codes = array_values(array_filter(hcgs_list($row['coupon_codes']), 'is_string'));
     if (!$codes) return [];
     $in = implode(',', array_fill(0, count($codes), '?'));
-    $st = db()->prepare("SELECT c.code,c.amount,d.reward_json FROM customer_coupons c JOIN game_coupon_details d ON d.coupon_id=c.id WHERE c.wallet_token=? AND c.code IN ($in) AND c.coupon_type='game_reward' AND c.used_order_id IS NULL AND d.expires_at>NOW()");
+    $st = db()->prepare("SELECT v.code, v.value AS amount, r.config AS reward_json FROM voucher_assignments a JOIN vouchers v ON v.id=a.voucher_id AND v.type='game_coupon' JOIN voucher_rewards r ON r.voucher_id=v.id AND r.kind='game_prize' WHERE a.wallet_token=? AND v.code IN ($in) AND a.status='granted' AND v.end_at>NOW()");
     $st->execute(array_merge([$row['wallet_token']], $codes));
     $found = [];
     foreach ($st->fetchAll() as $r) {

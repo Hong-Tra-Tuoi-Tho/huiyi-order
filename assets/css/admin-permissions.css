@@ -1,0 +1,683 @@
+/* Giao diện phân quyền trong admin/accounts.php. Mọi lớp bắt đầu bằng .hrp- để không đụng giao diện khác. */
+.admin-shell .hrp-tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin: 0 0 20px;
+  border-bottom: 1px solid var(--ui-border, #e4e7ec);
+}
+.admin-shell .hrp-tabs a {
+  padding: 12px 16px;
+  margin-bottom: -1px;
+  font-size: 14px;
+  color: var(--ui-muted, #667085);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+.admin-shell .hrp-tabs a.is-active {
+  color: var(--ui-accent, #bc1e2c);
+  font-weight: 600;
+  border-bottom-color: var(--ui-accent, #bc1e2c);
+}
+
+.admin-shell .hrp-section { display: grid; gap: 16px; min-width: 0; }
+.admin-shell .hrp-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.admin-shell .hrp-head h2 { margin: 0 0 4px; font-size: 22px; }
+.admin-shell .hrp-head p { margin: 0; }
+
+.admin-shell .hrp-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.admin-shell .hrp-guards {
+  display: inline-flex;
+  padding: 4px;
+  gap: 4px;
+  border: 1px solid var(--ui-border, #e4e7ec);
+  border-radius: 12px;
+  background: var(--ui-soft, #f8fafc);
+}
+.admin-shell .hrp-guards a {
+  padding: 8px 20px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--ui-muted, #667085);
+  text-decoration: none;
+}
+.admin-shell .hrp-guards a.is-active {
+  background: #fff;
+  color: #101828;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, .12);
+}
+
+.admin-shell .hrp-note {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-border, #e4e7ec);
+  border-radius: 10px;
+  background: var(--ui-soft, #f8fafc);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ui-muted, #667085);
+}
+
+/* Màu nút theo quy định ADMIN-BUTTON-STYLE.md: chính (đỏ), phụ (cam chuyển màu, bo tròn, chữ trắng), hủy (viền đen mờ) */
+.admin-shell {
+  --btn-primary-bg: #ff3636;
+  --btn-primary-bg-hover: #e62e2e;
+  --btn-secondary-bg: linear-gradient(135deg, #ffa62b 0%, #ff7a00 100%);
+  --btn-secondary-bg-hover: linear-gradient(135deg, #ff9a12 0%, #f06c00 100%);
+}
+.admin-shell .btn.hrp-btn-primary {
+  background: var(--btn-primary-bg);
+  border: 2px solid transparent;
+  color: #fff;
+  font-weight: 700;
+}
+.admin-shell .btn.hrp-btn-primary:hover:not(:disabled) { background: var(--btn-primary-bg-hover); }
+.admin-shell .btn.hrp-btn-secondary {
+  background: var(--btn-secondary-bg);
+  background-origin: border-box;
+  background-clip: border-box;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 2px 6px rgba(255, 122, 0, .28);
+}
+.admin-shell .btn.hrp-btn-secondary:hover:not(:disabled) { background: var(--btn-secondary-bg-hover); }
+.admin-shell .btn.hrp-btn-cancel {
+  background: #fff;
+  border: 2px solid #0000003d;
+  color: #000;
+}
+.admin-shell .btn.hrp-btn-cancel:hover:not(:disabled) { background: #f4f4f4; }
+.admin-shell .btn.hrp-btn-primary:disabled,
+.admin-shell .btn.hrp-btn-secondary:disabled { opacity: .5; cursor: not-allowed; }
+/* Nút hủy khi bị khóa: mờ, nền xám nhạt, không còn viền đen (cùng kiểu với nút "+ Tạo chức vụ" khi chưa nhập tên) */
+.admin-shell .btn.hrp-btn-cancel:disabled {
+  background: #eceff3;
+  border-color: transparent;
+  color: #98a2b3;
+  cursor: not-allowed;
+}
+
+/* Tab "Phân quyền chức vụ": một thẻ lớn, danh sách chức vụ bên trái, bảng quyền bên phải */
+.admin-shell .hrp-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 250px) minmax(0, 1fr);
+  border: 1px solid var(--ui-border, #e4e7ec);
+  border-radius: 16px;
+  background: #fff;
+  align-items: stretch;
+}
+.admin-shell .hrp-panel,
+.admin-shell .hrp-card {
+  border: 1px solid var(--ui-border, #e4e7ec);
+  border-radius: 16px;
+  background: #fff;
+}
+
+.admin-shell .hrp-role-list {
+  display: flex;
+  flex-direction: column;
+  background: var(--ui-soft, #fafafa);
+  border-right: 1px solid var(--ui-border, #e4e7ec);
+  border-radius: 16px 0 0 16px;
+}
+.admin-shell .hrp-role-list h3 { margin: 0; padding: 20px 20px 12px; font-size: 14px; font-weight: 700; }
+.admin-shell .hrp-role-items { padding: 0 0 8px; }
+.admin-shell .hrp-role-item {
+  display: grid;
+  gap: 2px;
+  padding: 14px 20px;
+  color: inherit;
+  text-decoration: none;
+  border-left: 3px solid transparent;
+}
+.admin-shell .hrp-role-item strong { font-size: 14px; }
+.admin-shell .hrp-role-item small { color: var(--ui-muted, #667085); font-size: 12px; }
+.admin-shell .hrp-role-item:hover { background: rgba(16, 24, 40, .03); }
+.admin-shell .hrp-role-item.is-active {
+  background: #fdecee;
+  border-left-color: var(--ui-accent, #bc1e2c);
+}
+.admin-shell .hrp-role-item.is-active strong { color: var(--ui-accent, #bc1e2c); }
+.admin-shell .hrp-role-item.is-dirty strong::after { content: " \00B7"; font-weight: 700; }
+.admin-shell .hrp-role-total { margin: 0; padding: 14px 20px 10px; font-size: 12px; color: var(--ui-muted, #667085); }
+.admin-shell .hrp-role-total { margin-top: auto; }
+/* Nút thêm chức vụ nằm trong một thanh dính đáy, cùng hàng với "Hủy" và "Lưu phân quyền" */
+.admin-shell .hrp-role-add {
+  position: sticky;
+  bottom: 0;
+  padding: 14px 16px;
+  background: var(--ui-soft, #fafafa);
+  border-top: 1px solid var(--ui-border, #e4e7ec);
+  border-radius: 0 0 0 16px;
+}
+.admin-shell .hrp-role-new { display: grid; gap: 8px; }
+.admin-shell .hrp-role-new label { font-size: 13px; font-weight: 600; }
+.admin-shell .hrp-role-new input { width: 100%; min-height: 40px; box-sizing: border-box; }
+.admin-shell .hrp-role-new-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.admin-shell .hrp-role-new-actions .btn { min-height: 34px; padding: 4px 12px; font-size: 13px; }
+/* Nút Tạo khi chưa nhập tên: xám như mẫu */
+.admin-shell .hrp-role-new .btn.hrp-btn-primary:disabled {
+  background: #eceff3;
+  border-color: transparent;
+  color: #98a2b3;
+  opacity: 1;
+}
+
+.admin-shell .hrp-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 0;
+  border-radius: 0 16px 16px 0;
+}
+.admin-shell .hrp-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 20px 24px 12px;
+}
+.admin-shell .hrp-panel-head h3 { margin: 0; font-size: 22px; }
+.admin-shell .hrp-panel-tools { display: flex; align-items: center; gap: 14px; position: relative; }
+.admin-shell .hrp-rename { position: relative; }
+.admin-shell .hrp-rename .hrp-inline-form {
+  position: absolute;
+  right: 0;
+  z-index: 5;
+  width: min(340px, 80vw);
+  box-shadow: 0 8px 24px rgba(16, 24, 40, .14);
+}
+.admin-shell .hrp-panel > .hrp-note { margin: 0 24px 20px; }
+
+.admin-shell .hrp-perm-form { display: flex; flex-direction: column; min-width: 0; }
+.admin-shell .hrp-perm-tools { padding: 0 24px 16px; }
+.admin-shell .hrp-search { width: 100%; min-height: 44px; }
+.admin-shell .hrp-link {
+  border: 0;
+  background: none;
+  padding: 4px;
+  font-size: 13px;
+  color: var(--ui-accent, #bc1e2c);
+  cursor: pointer;
+  text-decoration: none;
+}
+.admin-shell .hrp-panel-head .hrp-link { color: var(--ui-muted, #667085); }
+.admin-shell .hrp-panel-head .hrp-link:hover { color: var(--ui-accent, #bc1e2c); }
+
+/* Bảng quyền: mỗi dòng gồm tên chức năng | công tắc Truy cập | nút thao tác (không có hàng tiêu đề) */
+.admin-shell .hrp-table { border-top: 1px solid var(--ui-border, #e4e7ec); }
+.admin-shell .hrp-trow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34px 46px;
+  align-items: center;
+  gap: 12px;
+  padding: 0 20px 0 24px;
+}
+.admin-shell .hrp-trow > :nth-child(n+2) { justify-self: end; }
+.admin-shell div.hrp-page { border-bottom: 1px solid var(--ui-border, #e4e7ec); }
+.admin-shell .hrp-page[hidden] { display: none; }
+.admin-shell .hrp-trow { min-height: 52px; }
+.admin-shell .hrp-action-row input[type="checkbox"] { width: 20px; height: 20px; min-width: 20px; min-height: 20px; padding: 0; flex: none; }
+.admin-shell .hrp-trow-name { font-size: 14px; cursor: pointer; overflow-wrap: anywhere; }
+.admin-shell div.hrp-page.is-off .hrp-trow-name { font-weight: 600; }
+
+/* Công tắc Truy cập */
+.admin-shell .hrp-switch { position: relative; display: inline-block; width: 34px; height: 19px; cursor: pointer; }
+.admin-shell .hrp-switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+.admin-shell .hrp-switch-ui { position: absolute; inset: 0; border-radius: 999px; background: #d0d5dd; transition: background .15s; }
+.admin-shell .hrp-switch-ui::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .3);
+  transition: transform .15s;
+}
+.admin-shell .hrp-switch input:checked + .hrp-switch-ui { background: #1f7a4d; }
+.admin-shell .hrp-switch input:checked + .hrp-switch-ui::after { transform: translateX(15px); }
+.admin-shell .hrp-switch input:focus-visible + .hrp-switch-ui { outline: 2px solid var(--ui-accent, #bc1e2c); outline-offset: 2px; }
+
+/* Nút "0/1 v" mở danh sách thao tác */
+.admin-shell .hrp-expander {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  font-size: 12px;
+  color: var(--ui-muted, #667085);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.admin-shell .hrp-chevron {
+  width: 5px;
+  height: 5px;
+  margin-top: -3px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform .15s;
+}
+.admin-shell .hrp-expander[aria-expanded="true"] .hrp-chevron { margin-top: 2px; transform: rotate(-135deg); }
+
+.admin-shell .hrp-actions { background: var(--ui-soft, #f8fafc); border-top: 1px solid var(--ui-border, #e4e7ec); padding: 6px 24px; }
+.admin-shell .hrp-actions[hidden] { display: none; }
+.admin-shell .hrp-action-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0 10px 20px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.admin-shell div.hrp-page.is-off .hrp-action-row { opacity: .55; }
+.admin-shell .hrp-corner {
+  width: 12px;
+  height: 14px;
+  margin-top: -10px;
+  border-left: 1px solid #98a2b3;
+  border-bottom: 1px solid #98a2b3;
+}
+
+/* Thanh lưu cố định ở đáy */
+.admin-shell .hrp-save-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 24px;
+  background: #fff;
+  border-top: 1px solid var(--ui-border, #e4e7ec);
+  border-radius: 0 0 16px 0;
+}
+.admin-shell .hrp-dirty { font-size: 12px; color: #b54708; }
+.admin-shell .hrp-dirty[hidden] { display: none; }
+.admin-shell .hrp-save-buttons { display: flex; gap: 10px; margin-left: auto; }
+
+/* Tab Danh mục quyền dùng lại khối gập details.hrp-page */
+.admin-shell details.hrp-page {
+  border: 1px solid var(--ui-border, #e4e7ec);
+  border-radius: 12px;
+  background: #fff;
+  min-width: 0;
+}
+.admin-shell details.hrp-page > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.admin-shell details.hrp-page > summary::-webkit-details-marker { display: none; }
+.admin-shell details.hrp-page > summary::after {
+  content: "4";
+  color: var(--ui-muted, #667085);
+  margin-left: 4px;
+}
+.admin-shell details.hrp-page[open] > summary::after { content: "3"; }
+.admin-shell details.hrp-page .hrp-count { font-size: 12px; color: var(--ui-muted, #667085); white-space: nowrap; margin-left: auto; }
+.admin-shell .hrp-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  cursor: pointer;
+}
+.admin-shell .hrp-check span { display: grid; gap: 2px; min-width: 0; }
+.admin-shell .hrp-check small {
+  font-size: 12px;
+  color: var(--ui-muted, #667085);
+  overflow-wrap: anywhere;
+}
+
+/* Biểu mẫu nhỏ: thêm chức vụ, đổi tên, danh mục quyền */
+.admin-shell .hrp-add > summary { list-style: none; cursor: pointer; }
+.admin-shell .hrp-add > summary::-webkit-details-marker { display: none; }
+.admin-shell .hrp-inline-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding: 14px;
+  border: 1px solid var(--ui-border, #e4e7ec);
+  border-radius: 12px;
+  background: #fff;
+}
+.admin-shell .hrp-inline-form label { display: grid; gap: 6px; flex: 1 1 220px; font-size: 13px; }
+
+.admin-shell .hrp-card { padding: 16px; margin-top: 8px; }
+.admin-shell .hrp-form { display: grid; gap: 14px; }
+.admin-shell .hrp-form label { display: grid; gap: 6px; font-size: 13px; }
+.admin-shell .hrp-form textarea { min-height: 76px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+.admin-shell .hrp-form small { color: var(--ui-muted, #667085); line-height: 1.55; }
+
+.admin-shell .hrp-danger { margin: 0; }
+.admin-shell .hrp-danger button {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid #fda29b;
+  border-radius: 10px;
+  background: #fff;
+  color: #b42318;
+  font-size: 13px;
+  cursor: pointer;
+}
+.admin-shell .hrp-danger button:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Danh mục quyền */
+.admin-shell .hrp-cat-title { display: grid; gap: 2px; min-width: 0; }
+.admin-shell .hrp-cat-title small { color: var(--ui-muted, #667085); font-size: 12px; }
+.admin-shell .hrp-route { overflow-wrap: anywhere; }
+.admin-shell .hrp-cat-body { display: grid; gap: 8px; padding: 0 14px 14px; border-top: 1px solid var(--ui-border, #e4e7ec); padding-top: 12px; }
+.admin-shell .hrp-sub { border: 1px solid var(--ui-border, #e4e7ec); border-radius: 10px; background: var(--ui-soft, #f8fafc); }
+.admin-shell .hrp-sub > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.admin-shell .hrp-sub > .hrp-card { margin: 0 8px 8px; }
+.admin-shell .hrp-sub small { color: var(--ui-muted, #667085); font-size: 12px; }
+.admin-shell .hrp-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid var(--ui-border, #e4e7ec);
+}
+
+/* Quyền riêng trong form sửa tài khoản */
+.admin-shell .hrp-override { margin-top: 12px; border-top: 1px dashed var(--ui-border, #e4e7ec); padding-top: 10px; }
+.admin-shell .hrp-override > summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+.admin-shell .hrp-override-form { display: grid; gap: 8px; margin-top: 10px; }
+.admin-shell .hrp-override-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--ui-border, #e4e7ec);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.admin-shell .hrp-override-row.is-action { margin-left: 20px; background: var(--ui-soft, #f8fafc); }
+.admin-shell .hrp-override-row small { display: block; font-size: 12px; }
+.admin-shell .hrp-override-row small.is-yes { color: #067647; }
+.admin-shell .hrp-override-row small.is-no { color: var(--ui-muted, #667085); }
+.admin-shell .hrp-override-row select { min-width: 140px; }
+
+/* 851-1100px: thu hẹp cột trái và lề để tên chức năng không bị bóp thành nhiều dòng */
+@media (max-width: 1100px) {
+  .admin-shell .hrp-layout { grid-template-columns: minmax(150px, 190px) minmax(0, 1fr); }
+  .admin-shell .hrp-role-list h3 { padding: 16px 14px 8px; }
+  .admin-shell .hrp-role-item { padding: 12px 14px; }
+  .admin-shell .hrp-role-total { padding-left: 14px; padding-right: 14px; }
+  .admin-shell .hrp-role-add { padding: 12px 10px; }
+  .admin-shell .hrp-panel-head { padding: 16px 16px 10px; }
+  .admin-shell .hrp-perm-tools { padding: 0 16px 12px; }
+  .admin-shell .hrp-trow { padding: 0 14px 0 16px; gap: 10px; }
+  .admin-shell .hrp-actions { padding: 6px 16px; }
+  .admin-shell .hrp-save-bar { padding: 12px 16px; }
+}
+
+@media (max-width: 850px) {
+  .admin-shell .hrp-layout { grid-template-columns: minmax(0, 1fr); }
+  .admin-shell .hrp-role-list { border-right: 0; border-bottom: 1px solid var(--ui-border, #e4e7ec); border-radius: 16px 16px 0 0; }
+  .admin-shell .hrp-panel { border-radius: 0 0 16px 16px; }
+  .admin-shell .hrp-save-bar { border-radius: 0 0 16px 16px; }
+  .admin-shell .hrp-role-items { display: flex; overflow-x: auto; padding: 0; }
+  .admin-shell .hrp-role-list h3,
+  .admin-shell .hrp-role-total { display: none; }
+  .admin-shell .hrp-role-add { position: static; border-radius: 0; }
+  .admin-shell .hrp-role-item { flex: 0 0 auto; border-left: 0; border-bottom: 3px solid transparent; }
+  .admin-shell .hrp-role-item.is-active { border-bottom-color: var(--ui-accent, #bc1e2c); }
+  .admin-shell .hrp-trow { padding: 0 14px; }
+  .admin-shell .hrp-panel-head,
+  .admin-shell .hrp-perm-tools,
+  .admin-shell .hrp-save-bar { padding-left: 14px; padding-right: 14px; }
+  .admin-shell .hrp-actions { padding: 6px 14px; }
+  .admin-shell .hrp-override-row { flex-direction: column; align-items: stretch; }
+  .admin-shell .hrp-override-row.is-action { margin-left: 12px; }
+}
+
+/* ===== Tab Danh mục quyền (danh sách chức năng, hộp thoại cấu hình) ===== */
+.admin-shell .hrp-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.admin-shell .hrp-list-head h3 { margin: 0; font-size: 15px; }
+
+.admin-shell .hrp-cat > summary { gap: 10px; }
+.admin-shell .hrp-cat .hrp-cat-title { flex: 1 1 auto; }
+.admin-shell .hrp-cat .hrp-cat-title > strong { font-size: 15px; }
+.admin-shell .hrp-pill {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--ui-soft, #f8fafc);
+  border: 1px solid var(--ui-border, #e4e7ec);
+  font-size: 12px;
+  color: var(--ui-muted, #667085);
+  white-space: nowrap;
+}
+.admin-shell .hrp-icon-btn {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ui-muted, #667085);
+  font-size: 15px;
+  cursor: pointer;
+}
+.admin-shell .hrp-icon-btn:hover { background: var(--ui-soft, #f8fafc); color: var(--ui-accent, #bc1e2c); }
+
+.admin-shell .hrp-rows { border-top: 1px solid var(--ui-border, #e4e7ec); }
+.admin-shell .hrp-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--ui-border, #e4e7ec);
+}
+.admin-shell .hrp-row-main { display: grid; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.admin-shell .hrp-row-main strong { font-size: 14px; }
+.admin-shell .hrp-row-main small { color: var(--ui-muted, #667085); font-size: 12px; overflow-wrap: anywhere; }
+.admin-shell .hrp-radio {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--ui-accent, #bc1e2c);
+  background: radial-gradient(circle, var(--ui-accent, #bc1e2c) 45%, transparent 50%);
+}
+.admin-shell .hrp-branch { flex: none; width: 16px; text-align: center; color: var(--ui-muted, #667085); }
+.admin-shell .hrp-status.is-empty { color: #b54708; }
+.admin-shell .hrp-status.is-set { color: #067647; }
+.admin-shell .hrp-config { flex: none; min-height: 36px; padding: 6px 14px; font-size: 13px; }
+.admin-shell .hrp-add-action { display: inline-flex; }
+
+/* Danh mục quyền dùng chung khung 2 cột với tab chức vụ: trái là danh sách chức năng, phải là chi tiết chức năng */
+.admin-shell .hrp-role-item[hidden] { display: none; }
+.admin-shell .hrp-role-search { padding: 0 14px 10px; }
+.admin-shell .hrp-role-search .hrp-search { min-height: 38px; font-size: 13px; }
+.admin-shell .hrp-role-add > .btn { width: 100%; justify-content: center; box-sizing: border-box; }
+.admin-shell .hrp-panel > .hrp-rows { margin-top: 4px; }
+.admin-shell .hrp-panel .hrp-row { padding: 12px 24px; }
+.admin-shell .hrp-panel-foot { padding: 16px 24px 20px; }
+.admin-shell .hrp-panel .hrp-route { overflow-wrap: anywhere; }
+.admin-shell .hrp-panel-head > div:first-child { flex: 1 1 0; min-width: 0; }
+.admin-shell .hrp-panel-head .hrp-panel-tools { flex: none; }
+.admin-shell .hrp-empty { padding: 24px; margin: 0; }
+
+/* Hộp thoại */
+.admin-shell dialog.hrp-dialog {
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: var(--ui-surface, #fff);
+  color: inherit;
+  box-shadow: 0 24px 64px rgba(16, 24, 40, .28);
+  overflow: hidden;
+}
+.admin-shell dialog.hrp-dialog:not([open]) { display: none; }
+.admin-shell dialog.hrp-dialog::backdrop { background: rgba(16, 24, 40, .5); }
+.admin-shell .hrp-dialog-form { display: flex; flex-direction: column; max-height: calc(100vh - 32px); }
+.admin-shell .hrp-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 8px;
+}
+.admin-shell .hrp-dialog-head h3 { margin: 0; font-size: 19px; }
+.admin-shell .hrp-x {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ui-muted, #667085);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.admin-shell .hrp-x:hover { background: var(--ui-soft, #f8fafc); }
+.admin-shell .hrp-dialog-body { display: grid; gap: 14px; padding: 8px 20px 16px; overflow-y: auto; }
+.admin-shell .hrp-dialog-body label { display: grid; gap: 6px; font-size: 13px; }
+.admin-shell .hrp-dialog-body label small,
+.admin-shell .hrp-help { color: var(--ui-muted, #667085); font-size: 12px; line-height: 1.55; }
+.admin-shell .hrp-dialog-body input[readonly] { background: var(--ui-soft, #f8fafc); color: var(--ui-muted, #667085); }
+.admin-shell .hrp-dialog-body textarea { min-height: 70px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+.admin-shell .hrp-dialog-foot {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px 18px;
+  border-top: 1px solid var(--ui-border, #e4e7ec);
+}
+.admin-shell .hrp-danger-btn {
+  margin-right: auto;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid #fda29b;
+  border-radius: 10px;
+  background: #fff;
+  color: #b42318;
+  font-size: 13px;
+  cursor: pointer;
+}
+.admin-shell .hrp-adv { border: 1px solid var(--ui-border, #e4e7ec); border-radius: 10px; padding: 8px 12px; }
+.admin-shell .hrp-adv > summary { cursor: pointer; font-size: 13px; color: var(--ui-muted, #667085); }
+.admin-shell .hrp-adv[open] > summary { margin-bottom: 10px; }
+.admin-shell .hrp-adv label { margin-bottom: 10px; }
+
+/* Ô chọn phần tử cần kiểm soát */
+.admin-shell .hrp-field { display: grid; gap: 6px; }
+.admin-shell .hrp-field-label { font-size: 13px; font-weight: 600; }
+.admin-shell .hrp-elements {
+  display: grid;
+  gap: 10px;
+  justify-items: stretch;
+  padding: 14px;
+  border: 1px solid var(--ui-border, #e4e7ec);
+  border-radius: 12px;
+}
+.admin-shell .hrp-elements [hidden] { display: none !important; }
+.admin-shell .hrp-el-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.admin-shell .hrp-el-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 6px 10px;
+  border: 1px solid var(--ui-border, #e4e7ec);
+  border-radius: 8px;
+  background: var(--ui-soft, #f8fafc);
+}
+.admin-shell .hrp-el-list code { font: 12.5px ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.admin-shell .hrp-el-empty {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 18px 0 6px;
+  color: var(--ui-muted, #667085);
+  font-size: 14px;
+}
+.admin-shell .hrp-el-empty span:first-child { font-size: 22px; }
+.admin-shell .hrp-pick {
+  min-height: 42px;
+  border: 1px solid var(--ui-border, #e4e7ec);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 14px;
+  cursor: pointer;
+}
+.admin-shell .hrp-pick:disabled { opacity: .55; cursor: not-allowed; }
+.admin-shell .hrp-elements > .hrp-link { justify-self: start; }
+.admin-shell .hrp-manual { display: flex; gap: 8px; }
+.admin-shell .hrp-manual input { flex: 1 1 auto; min-width: 0; }
+.admin-shell .hrp-msg { min-height: 1em; font-size: 12px; color: var(--ui-muted, #667085); }
+
+.admin-shell .hrp-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 12px; }
+.admin-shell .hrp-chip {
+  padding: 3px 10px;
+  border: 1px dashed var(--ui-accent, #bc1e2c);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ui-accent, #bc1e2c);
+  font: 12px ui-monospace, Menlo, Consolas, monospace;
+  cursor: pointer;
+}
+
+/* Cài đặt cách xử lý phần tử bị khóa + ô chọn trang để chọn phần tử */
+.admin-shell .hrp-mode-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-border, #e4e7ec);
+  border-radius: 12px;
+  background: var(--ui-soft, #f8fafc);
+}
+.admin-shell .hrp-mode-form label { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.admin-shell .hrp-mode-form small { flex: 1 1 280px; line-height: 1.5; }
+.admin-shell .hrp-pick-route { display: grid; gap: 4px; font-size: 12px; color: var(--ui-muted, #667085); }
