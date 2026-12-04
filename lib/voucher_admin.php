@@ -103,7 +103,7 @@ function voucher_admin_options(): array
         'products' => $pdo->query('SELECT id, COALESCE(NULLIF(name_vi, \'\'), name) AS name FROM products WHERE active = 1 ORDER BY sort_order, id')->fetchAll(),
         'categories' => $pdo->query('SELECT id, COALESCE(NULLIF(name_vi, \'\'), name) AS name FROM categories WHERE active = 1 ORDER BY sort_order, id')->fetchAll(),
         'toppings' => $pdo->query('SELECT id, COALESCE(NULLIF(name_vi, \'\'), name) AS name FROM toppings WHERE active = 1 ORDER BY sort_order, id')->fetchAll(),
-        'vouchers' => $pdo->query('SELECT id, code FROM vouchers ORDER BY id DESC LIMIT 200')->fetchAll(),
+        'vouchers' => $pdo->query("SELECT id, code FROM vouchers WHERE type <> 'game_coupon' ORDER BY id DESC LIMIT 200")->fetchAll(),
     ];
 }
 
@@ -450,6 +450,10 @@ function voucher_admin_type_save(array $post): string
     }
     $pdo = db();
     $original = (string)($post['typedef_original'] ?? '');
+    // Loại hệ thống game_coupon (mã thưởng mini-game) không cho admin sửa hay tạo trùng khóa.
+    if ($original === 'game_coupon' || (string)($post['typedef_key'] ?? '') === 'game_coupon') {
+        throw new InvalidArgumentException('voucher_admin_typedef_missing');
+    }
 
     if ($original !== '') {
         $check = $pdo->prepare('SELECT COUNT(*) FROM voucher_type WHERE type_key = ?');
@@ -491,6 +495,10 @@ function voucher_admin_type_save(array $post): string
  */
 function voucher_admin_type_set_status(string $key, string $status): string
 {
+    // game_coupon là loại hệ thống: tắt đi thì mọi mã thưởng mini-game đang có sẽ không còn nhận đúng loại.
+    if ($key === 'game_coupon') {
+        throw new InvalidArgumentException('voucher_admin_typedef_status');
+    }
     if (!in_array($status, ['pending', 'active'], true)) {
         throw new InvalidArgumentException('voucher_admin_typedef_status');
     }
@@ -545,7 +553,7 @@ function voucher_admin_list(int $limit = 200): array
                    (SELECT COUNT(*) FROM voucher_assignments a WHERE a.voucher_id = v.id AND a.status = 'granted') AS assigned_unused_count,
                    (SELECT COUNT(*) FROM voucher_uses u WHERE u.voucher_id = v.id)
                      + (SELECT COUNT(*) FROM voucher_reward_grants g WHERE g.voucher_id = v.id) AS order_use_count
-            FROM vouchers v ORDER BY v.id DESC LIMIT $limit";
+            FROM vouchers v WHERE v.type <> 'game_coupon' ORDER BY v.id DESC LIMIT $limit";
     return db()->query($sql)->fetchAll();
 }
 

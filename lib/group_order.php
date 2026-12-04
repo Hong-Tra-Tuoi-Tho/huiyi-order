@@ -255,7 +255,7 @@ function hyg_coupon(array $r,array $cart,bool $validate=true): array {
     if($validate&&$r['status']!=='submitted'){$record=$code!==''?coupon_record($code):null;if($code!==''&&!$record)hyg_fail('coupon_changed');}
     else {$record=$code!==''?['code'=>$code,'type'=>$r['coupon_type'],'source'=>$r['coupon_source'],'amount'=>(float)$r['coupon_amount']]:null;
         // Shared room previews read prize terms; lock and checkout still verify the host's ownership.
-        if(($record['type']??'')==='game_reward'){$row=hym_reward_one('SELECT id,code,coupon_type,amount FROM customer_coupons WHERE code=? AND used_order_id IS NULL',[$code]);$record=$row?hgr_coupon_record($row):null;}
+        if(($record['type']??'')==='game_reward'){$row=hym_reward_one(hgv_select_sql()."WHERE v.code=? AND a.status='granted' LIMIT 1",[$code]);$record=$row?hgr_coupon_record($row):null;}
     }
     // Historical submitted orders retain their original pricing and coupon allocation.
     if($r['status']==='submitted'&&!$settlement){

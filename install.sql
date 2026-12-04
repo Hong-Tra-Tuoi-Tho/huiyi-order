@@ -148,20 +148,6 @@ CREATE TABLE IF NOT EXISTS game_plays (
  CONSTRAINT fk_game_wallet FOREIGN KEY(wallet_token) REFERENCES game_wallets(wallet_token) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE IF NOT EXISTS customer_coupons (
- id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
- wallet_token VARCHAR(64) NOT NULL,
- code VARCHAR(80) NOT NULL UNIQUE,
- coupon_type VARCHAR(30) NOT NULL DEFAULT 'fixed_drink',
- amount DECIMAL(12,2) NOT NULL DEFAULT 0,
- used_order_id BIGINT UNSIGNED DEFAULT NULL,
- used_at DATETIME DEFAULT NULL,
- created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
- KEY idx_coupon_wallet(wallet_token),
- KEY idx_coupon_used(used_order_id),
- CONSTRAINT fk_coupon_wallet FOREIGN KEY(wallet_token) REFERENCES game_wallets(wallet_token) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
 CREATE TABLE IF NOT EXISTS bank_accounts (
  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
  bank_name VARCHAR(120) NOT NULL,

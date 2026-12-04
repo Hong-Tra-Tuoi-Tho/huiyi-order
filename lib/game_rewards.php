@@ -6,13 +6,7 @@ function hgr_schema(): void
     static $done = false;
     if ($done) return;
     if (db()->inTransaction()) throw new RuntimeException('game_reward_schema_inside_transaction');
-    db()->exec("CREATE TABLE IF NOT EXISTS game_coupon_details (
-        coupon_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
-        reward_json LONGTEXT NOT NULL,
-        expires_at DATETIME NOT NULL,
-        KEY idx_game_reward_expiry(expires_at),
-        CONSTRAINT fk_game_reward_coupon FOREIGN KEY(coupon_id) REFERENCES customer_coupons(id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // Mã thưởng lưu trong các bảng voucher (lib/game_vouchers.php), không còn bảng riêng.
     if (setting('game_rewards_schema_version', '') !== '19.8.0') set_setting('game_rewards_schema_version', '19.8.0');
     $done = true;
 }
@@ -234,22 +228,18 @@ function hgr_issue_reward_locked(string $token, ?array $pool = null): array
     }
     do {
         $code = 'GAME-' . strtoupper(bin2hex(random_bytes(6)));
-        $st = db()->prepare('SELECT COUNT(*) FROM customer_coupons WHERE code=?');
-        $st->execute([$code]);
-    } while ((int)$st->fetchColumn() > 0);
-    db()->prepare("INSERT INTO customer_coupons(wallet_token,code,coupon_type,amount) VALUES(?,?,'game_reward',?)")->execute([$token, $code, $reward['amount']]);
-    $couponId = (int)db()->lastInsertId();
+    } while (hgv_code_exists($code));
     $expires = date('Y-m-d H:i:s', time() + $reward['valid_days'] * 86400);
     $reward['coupon_code'] = $code;
     $reward['coupon_amount'] = $reward['amount'];
     $reward['expires_at'] = str_replace(' ', 'T', $expires) . '+07:00';
-    db()->prepare('INSERT INTO game_coupon_details(coupon_id,reward_json,expires_at) VALUES(?,?,?)')->execute([$couponId, json_encode($reward, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $expires]);
+    hgv_issue($token, $code, (int)round((float)$reward['amount']), $expires, $reward);
     return $reward;
 }
 function hgr_coupon_record(array $row): ?array
 {
     if (($row['coupon_type'] ?? '') !== 'game_reward') return ['code' => $row['code'], 'type' => $row['coupon_type'], 'amount' => (float)$row['amount'], 'source' => 'game'];
-    $details = hym_reward_one('SELECT reward_json,expires_at FROM game_coupon_details WHERE coupon_id=?', [(int)$row['id']]);
+    $details = hym_reward_one("SELECT r.config AS reward_json, v.end_at AS expires_at FROM vouchers v JOIN voucher_rewards r ON r.voucher_id=v.id AND r.kind='game_prize' WHERE v.id=?", [(int)$row['id']]);
     if (!$details || strtotime($details['expires_at']) <= time()) return null;
     $reward = json_decode($details['reward_json'], true);
     if (!is_array($reward)) return null;

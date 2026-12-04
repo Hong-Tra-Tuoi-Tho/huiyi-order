@@ -81,7 +81,12 @@ function hym_require_member(): array {
 }
 function hym_staff(int $id=0): bool {
     $actor=function_exists('haa_current')?haa_current():null;
-    if(!$actor||!in_array($actor['role'],['owner','admin'],true))return false;
+    if(!$actor)return false;
+    // Phân quyền theo chức vụ: cần quyền member.manage. Chưa có bảng phân quyền thì giữ cách cũ (owner, admin).
+    $rbac=function_exists('haa_rbac_ready')&&haa_rbac_ready()&&hrp_account('admin',(int)$actor['id'])['valid'];
+    // member.manage mặc định chưa có trong danh mục quyền, chưa khai báo thì giữ cách cũ (owner, admin).
+    $allowed=($rbac&&hrp_permission_defined('admin','member.manage'))?hrp_can('admin',(int)$actor['id'],'member.manage'):in_array($actor['role'],['owner','admin'],true);
+    if(!$allowed)return false;
     $sessionId=(int)($_SESSION['admin_id']??0);
     if($sessionId<1||($id>0&&$sessionId!==$id))return false;
     $st=db()->prepare('SELECT id FROM admins WHERE id=?');$st->execute([$sessionId]);
