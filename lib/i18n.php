@@ -5,7 +5,7 @@ function supported_languages(): array
 }
 function init_language(): void
 {
-  $requested = isset($_GET['lang']) ? strtolower((string)$_GET['lang']) : '';
+  $requested = is_string($_GET['lang'] ?? null) ? strtolower($_GET['lang']) : '';
   if (in_array($requested, supported_languages(), true)) {
     $_SESSION['lang'] = $requested;
     setcookie('drink_order_lang', $requested, [
@@ -16,8 +16,8 @@ function init_language(): void
       'httponly' => false,
     ]);
   }
-  if (!isset($_SESSION['lang'])) {
-    $cookie = strtolower((string)($_COOKIE['drink_order_lang'] ?? ''));
+  if (!in_array($_SESSION['lang'] ?? null, supported_languages(), true)) {
+    $cookie = is_string($_COOKIE['drink_order_lang'] ?? null) ? strtolower($_COOKIE['drink_order_lang']) : '';
     $_SESSION['lang'] = in_array($cookie, supported_languages(), true) ? $cookie : 'vi';
   }
 }
@@ -1318,17 +1318,20 @@ function t(string $key, array $vars = []): string
   foreach ($vars as $k => $v) $text = str_replace('{' . $k . '}', (string)$v, $text);
   return $text;
 }
-function language_switcher(string $class = 'language-switcher'): string
+function language_switcher(string $class = 'language-switcher', bool $compact = false): string
 {
   $labels = ['vi' => 'Tiếng Việt', 'en' => 'English', 'zh' => '中文'];
+  $abbreviations = ['vi' => 'VI', 'en' => 'EN', 'zh' => '中'];
   // Explicit SVG dimensions prevent the globe from expanding to the browser's
   // default SVG size while a newly deployed stylesheet is still refreshing.
   $globe = '<svg class="language-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0 0c2.2-2.35 3.4-5.35 3.4-9S14.2 5.35 12 3m0 18c-2.2-2.35-3.4-5.35-3.4-9S9.8 5.35 12 3M3.6 9h16.8M3.6 15h16.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  $out = '<div class="' . e($class) . '" role="group" aria-label="' . e(t('language')) . '">' . $globe;
+  $out = '<div class="' . e($class) . '" role="group" aria-label="' . e(t('language')) . '">' . ($compact ? '' : $globe);
   foreach ($labels as $code => $label) {
     $active = current_lang() === $code ? ' active' : '';
     $current = current_lang() === $code ? ' aria-current="true"' : '';
-    $out .= '<a class="lang-pill' . $active . '" href="' . e(lang_url($code)) . '"' . $current . '>' . e($label) . '</a>';
+    $tag = $code === 'zh' ? 'zh-Hant' : $code;
+    $out .= '<a class="lang-pill' . $active . '" lang="' . $tag . '" hreflang="' . $tag . '" aria-label="' . e($code === 'zh' ? '繁體中文' : $label) .
+      '" href="' . e(lang_url($code)) . '"' . $current . '>' . e($compact ? $abbreviations[$code] : $label) . '</a>';
   }
   return $out . '</div>';
 }

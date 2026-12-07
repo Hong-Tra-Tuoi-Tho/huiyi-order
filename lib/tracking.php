@@ -12,6 +12,8 @@ const HTK_VN_OFFSET = 25200; // UTC+7, giây
 const HTK_MAX_BATCH = 100;
 const HTK_MAX_AGE_SECONDS = 604800; // event cũ hơn 7 ngày bị coi như vừa phát sinh
 
+require_once __DIR__ . '/tracking_labels.php';
+
 /**
  * Quy tắc mặc định. kind: view (xem trang), click (bấm phần tử khớp selector),
  * minigame (lượt lật thẻ đầu tiên, tracker.js tự nhận), order (server ghi khi tạo đơn).
@@ -266,10 +268,10 @@ function htk_event_label(array $row): string
     $type = (int)$row['event_type'];
     foreach (htk_rules() as $rule) {
         if ($type === 1 && $rule['kind'] === 'view' && $rule['url'] === (string)$row['page_code']) {
-            return $rule['label'];
+            return htk_rule_display_label($rule);
         }
         if ($type === 2 && $rule['kind'] !== 'view' && $rule['code'] === (string)$row['action_code']) {
-            return $rule['label'];
+            return htk_rule_display_label($rule);
         }
     }
     return $type === 1 ? (string)$row['page_code'] : (string)$row['action_code'] . ' (' . (string)$row['page_code'] . ')';
@@ -280,30 +282,30 @@ function htk_validate_config(string $json): string
 {
     $data = json_decode($json, true);
     if (!is_array($data)) {
-        return 'Cấu hình không hợp lệ.';
+        return htk_validation_message('invalid');
     }
     $days = (int)($data['retention_days'] ?? 0);
     if ($days < 1 || $days > 3650) {
-        return 'Số ngày giữ log phải từ 1 đến 3650.';
+        return htk_validation_message('days');
     }
     $perMinute = (int)($data['max_events_per_device_per_min'] ?? 0);
     if ($perMinute < 1 || $perMinute > 10000) {
-        return 'Giới hạn event mỗi phút phải từ 1 đến 10000.';
+        return htk_validation_message('rate');
     }
     $dedupe = (int)($data['dedupe_seconds'] ?? -1);
     if ($dedupe < 0 || $dedupe > 86400) {
-        return 'Số giây chống ghi lặp phải từ 0 đến 86400.';
+        return htk_validation_message('dedupe');
     }
     $warn = (int)($data['exit_warn_percent'] ?? 30);
     if ($warn < 0 || $warn > 100) {
-        return 'Ngưỡng cảnh báo tỷ lệ thoát phải từ 0 đến 100.';
+        return htk_validation_message('exit');
     }
     $refresh = (int)($data['live_refresh_seconds'] ?? 10);
     if ($refresh !== 0 && ($refresh < 5 || $refresh > 3600)) {
-        return 'Chu kỳ tự cập nhật phải là 0 (tắt) hoặc từ 5 đến 3600 giây.';
+        return htk_validation_message('refresh');
     }
     if (!isset($data['rules']) || !is_array($data['rules'])) {
-        return 'Thiếu danh sách thao tác.';
+        return htk_validation_message('rules');
     }
     $codes = [];
     $viewUrls = [];
@@ -313,39 +315,39 @@ function htk_validate_config(string $json): string
         $label = is_array($rule) ? trim((string)($rule['label'] ?? '')) : '';
         $name = '«' . $label . '»';
         if ($label === '' || mb_strlen($label) > 100) {
-            return 'Mỗi thao tác cần có mô tả (tối đa 100 ký tự).';
+            return htk_validation_message('label');
         }
         $kind = (string)($rule['kind'] ?? '');
         $code = (string)($rule['code'] ?? '');
         $url = (string)($rule['url'] ?? '');
         if (!in_array($kind, ['view', 'click', 'minigame', 'order'], true) || preg_match('/^[A-Za-z0-9_]{1,32}$/', $code) !== 1 || isset($codes[$code])) {
-            return 'Thao tác ' . $name . ' không hợp lệ.';
+            return htk_validation_message('rule_invalid', ['{name}' => $name]);
         }
         $codes[$code] = true;
         if (isset($rule['dedupe_seconds']) && ((int)$rule['dedupe_seconds'] < 0 || (int)$rule['dedupe_seconds'] > 86400)) {
-            return 'Thao tác ' . $name . ': thời gian chống trùng phải từ 0 đến 86400 giây.';
+            return htk_validation_message('rule_dedupe', ['{name}' => $name]);
         }
         if (preg_match('#^/[!-~]{0,63}$#', $url) !== 1 || $url === '') {
-            return 'Thao tác ' . $name . ': URL không hợp lệ.';
+            return htk_validation_message('rule_url', ['{name}' => $name]);
         }
         if ($kind === 'click' && (trim((string)($rule['selector'] ?? '')) === '' || strlen((string)$rule['selector']) > 1000)) {
-            return 'Thao tác ' . $name . ': chưa chọn phần tử (hoặc danh sách phần tử dài quá 1000 ký tự).';
+            return htk_validation_message('rule_element', ['{name}' => $name]);
         }
         if ($kind === 'order') {
             if ($hasOrder) {
-                return 'Chỉ cần một thao tác "Đặt hàng thành công".';
+                return htk_validation_message('rule_order');
             }
             $hasOrder = true;
         }
         if ($kind === 'minigame') {
             if (isset($gameUrls[$url])) {
-                return 'Trang ' . $url . ' đã có thao tác "Chơi mini-game", mỗi trang chỉ cần một dòng.';
+                return htk_validation_message('rule_game', ['{url}' => $url]);
             }
             $gameUrls[$url] = true;
         }
         if ($kind === 'view') {
             if (isset($viewUrls[$url])) {
-                return 'Trang ' . $url . ' đã có thao tác xem trang khác, mỗi trang chỉ cần một dòng.';
+                return htk_validation_message('rule_view', ['{url}' => $url]);
             }
             $viewUrls[$url] = true;
         }
@@ -353,7 +355,7 @@ function htk_validate_config(string $json): string
     foreach ((is_array($data['funnels'] ?? null) ? $data['funnels'] : []) as $funnel) {
         foreach ((is_array($funnel['steps'] ?? null) ? $funnel['steps'] : []) as $code) {
             if (!is_string($code) || !isset($codes[$code])) {
-                return 'Bước phễu trỏ tới thao tác không tồn tại.';
+                return htk_validation_message('rule_step');
             }
         }
     }
@@ -901,7 +903,7 @@ function htk_funnel(string $fromDate, string $toDate): array
                 $rawType = htk_rule_type($rule);
                 $steps[] = [
                     'code' => $rule['code'],
-                    'label' => $rule['label'],
+                    'label' => htk_rule_display_label($rule),
                     'kind' => $rule['kind'],
                     'raw' => $raw[$rawType . '|' . ($rawType === 1 ? $rule['url'] : $rule['code'])] ?? 0,
                     'devices' => $devices,
@@ -912,7 +914,7 @@ function htk_funnel(string $fromDate, string $toDate): array
                 ];
             }
         }
-        $funnels[] = ['id' => $funnel['id'], 'name' => $funnel['name'], 'steps' => $steps];
+        $funnels[] = ['id' => $funnel['id'], 'name' => htk_funnel_display_name($funnel), 'steps' => $steps];
     }
     return $funnels;
 }

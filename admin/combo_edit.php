@@ -23,9 +23,9 @@ $combo = [
 // Combo mới: sẵn 1 nhóm trống, chọn đúng 1 ly.
 $groups = [
     [
-        'name_vi' => cb('group_default', ['no' => 1]),
-        'name_en' => '',
-        'name_zh' => '',
+        'name_vi' => cb('group_default', ['no' => 1], 'vi'),
+        'name_en' => cb('group_default', ['no' => 1], 'en'),
+        'name_zh' => cb('group_default', ['no' => 1], 'zh'),
         'min_pick' => 1,
         'max_pick' => 1,
         'items' => [],
@@ -234,12 +234,15 @@ function combo_edit_group(array $products, string $key, array $group): string
         <input type="hidden" name="<?= e($prefix) ?>[id]" value="<?= (int)($group['id'] ?? 0) ?>">
         <div class="combo-group-head">
             <span class="combo-group-no" data-group-no></span>
-            <label class="combo-group-name">
+            <div class="combo-group-name">
                 <span class="field-hint"><?= e(cb('group_name')) ?></span>
-                <input name="<?= e($prefix) ?>[name_vi]" maxlength="120" value="<?= e($group['name_vi']) ?>" placeholder="Tiếng Việt" required data-group-name>
-                <input name="<?= e($prefix) ?>[name_en]" maxlength="120" value="<?= e($group['name_en'] ?? '') ?>" placeholder="English">
-                <input name="<?= e($prefix) ?>[name_zh]" maxlength="120" value="<?= e($group['name_zh'] ?? '') ?>" placeholder="繁體中文">
-            </label>
+                <?php foreach (supported_languages() as $lang): $field = 'name_' . $lang; ?>
+                    <label><?= e(t($field)) ?>
+                        <input name="<?= e($prefix) ?>[<?= e($field) ?>]" maxlength="120" value="<?= e($group[$field] ?? '') ?>"
+                               data-group-name="<?= e(cb('group_default', [], $lang)) ?>" <?= $lang === 'vi' ? 'required' : '' ?>>
+                    </label>
+                <?php endforeach; ?>
+            </div>
             <!-- Số ly khách chọn trong nhóm: tối thiểu / tối đa (tối thiểu 0 = không bắt buộc). -->
             <!-- Gom 1 hàng: "Số ly (tối thiểu / tối đa): [0] / [2]" -->
             <div class="combo-group-pick">
@@ -538,12 +541,16 @@ admin_header($id ? cb('edit') : cb('add'));
             <button class="btn primary" type="submit"><?= e(cb('save')) ?></button>
         </div>
 
-        <label>
-            <?= e(cb('name')) ?>
-            <input name="name_vi" maxlength="160" value="<?= e($combo['name_vi']) ?>" placeholder="Tiếng Việt — <?= e(cb('name_hint')) ?>" required>
-            <input name="name_en" maxlength="160" value="<?= e($combo['name_en'] ?? '') ?>" placeholder="English">
-            <input name="name_zh" maxlength="160" value="<?= e($combo['name_zh'] ?? '') ?>" placeholder="繁體中文">
-        </label>
+        <div>
+            <strong><?= e(cb('name')) ?></strong>
+            <?php foreach (supported_languages() as $lang): $field = 'name_' . $lang; ?>
+                <label><?= e(t($field)) ?>
+                    <input name="<?= e($field) ?>" maxlength="160" value="<?= e($combo[$field] ?? '') ?>"
+                           <?= $lang === 'vi' ? 'required' : '' ?>>
+                </label>
+            <?php endforeach; ?>
+            <small><?= e(cb('name_hint')) ?></small>
+        </div>
 
         <label>
             <?= e(cb('price')) ?>
@@ -633,7 +640,6 @@ admin_header($id ? cb('edit') : cb('add'));
         totalRange: <?= json_encode(cb('total_range'), JSON_UNESCAPED_UNICODE) ?>,
         groupsRange: <?= json_encode(cb('groups_range'), JSON_UNESCAPED_UNICODE) ?>,
         comboMax: <?= json_encode(cb('combo_max'), JSON_UNESCAPED_UNICODE) ?>,
-        groupDefault: <?= json_encode(cb('group_default'), JSON_UNESCAPED_UNICODE) ?>,
         confirmRemoveGroup: <?= json_encode(cb('confirm_remove_group'), JSON_UNESCAPED_UNICODE) ?>,
         added: <?= json_encode(cb('bulk_added'), JSON_UNESCAPED_UNICODE) ?>,
         addCount: <?= json_encode(cb('group_add_count'), JSON_UNESCAPED_UNICODE) ?>,
@@ -798,7 +804,6 @@ admin_header($id ? cb('edit') : cb('add'));
 
         list.forEach(function (group, g) {
             group.querySelector('[data-group-no]').textContent = g + 1;
-            group.querySelector('[data-group-name]').placeholder = TEXT.groupDefault.replace('{no}', g + 1);
 
             var groupRows = rows(group);
             groupRows.forEach(function (row, i) {
@@ -886,7 +891,10 @@ admin_header($id ? cb('edit') : cb('add'));
         var group = build(groupTemplate, 'n' + (nextKey++));
 
         groupsBox.appendChild(group);
-        group.querySelector('[data-group-name]').value = TEXT.groupDefault.replace('{no}', groups().length);
+        var number = groups().length;
+        toArray(group.querySelectorAll('[data-group-name]')).forEach(function (input) {
+            input.value = input.dataset.groupName.replace('{no}', number);
+        });
         refresh();
 
         group.scrollIntoView({ behavior: 'smooth', block: 'start' });

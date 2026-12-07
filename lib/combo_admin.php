@@ -221,7 +221,7 @@ function combo_migrate_items_to_groups(): void
         $cups = max(1, (int)$row['total_cups']);
 
         db()->prepare('INSERT INTO combo_groups (combo_id, name_vi, name_en, name_zh, min_pick, max_pick, sort_order) VALUES (?, ?, ?, ?, ?, ?, 0)')
-            ->execute([$comboId, cb('group_default', ['no' => 1]), cb('group_default', ['no' => 1]), cb('group_default', ['no' => 1]), $cups, $cups]);
+            ->execute([$comboId, cb('group_default', ['no' => 1], 'vi'), cb('group_default', ['no' => 1], 'en'), cb('group_default', ['no' => 1], 'zh'), $cups, $cups]);
         $groupId = (int)db()->lastInsertId();
 
         db()->prepare('UPDATE combo_items SET group_id=? WHERE combo_id=? AND group_id IS NULL')
@@ -261,7 +261,7 @@ function combo_item_name(array $product, string $sizes): string
     return localized_name($product) . ($sizes !== '' ? ' — ' . str_replace(',', '/', $sizes) : '');
 }
 
-function cb(string $key, array $values = []): string
+function cb(string $key, array $values = [], ?string $lang = null): string
 {
     $copy = [
         'vi' => [
@@ -503,7 +503,7 @@ function cb(string $key, array $values = []): string
         ],
     ];
 
-    $text = $copy[current_lang()][$key] ?? $copy['vi'][$key] ?? $key;
+    $text = $copy[$lang ?? current_lang()][$key] ?? $copy['vi'][$key] ?? $key;
 
     foreach ($values as $name => $value) {
         $text = str_replace('{' . $name . '}', (string)$value, $text);

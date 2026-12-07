@@ -71,7 +71,7 @@ function banner_link_fields(array $banner, array $products, array $toppings, str
             <option value="0">—</option>
             <?php foreach ($products as $p): ?>
                 <option value="<?= (int) $p['id'] ?>"<?= $type === 'product' && $target === (int) $p['id'] ? ' selected' : '' ?>>
-                    <?= e(localized_name($p)) ?><?= (int) $p['active'] === 1 ? '' : ' (off)' ?>
+                    <?= e(localized_name($p)) ?><?= (int) $p['active'] === 1 ? '' : ' (' . e(t('inactive')) . ')' ?>
                 </option>
             <?php endforeach; ?>
         </select>
@@ -81,7 +81,7 @@ function banner_link_fields(array $banner, array $products, array $toppings, str
             <option value="0">—</option>
             <?php foreach ($toppings as $tp): ?>
                 <option value="<?= (int) $tp['id'] ?>"<?= $type === 'topping' && $target === (int) $tp['id'] ? ' selected' : '' ?>>
-                    <?= e(localized_name($tp)) ?><?= (int) $tp['active'] === 1 ? '' : ' (off)' ?>
+                    <?= e(localized_name($tp)) ?><?= (int) $tp['active'] === 1 ? '' : ' (' . e(t('inactive')) . ')' ?>
                 </option>
             <?php endforeach; ?>
         </select>

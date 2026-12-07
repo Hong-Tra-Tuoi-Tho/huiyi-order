@@ -108,7 +108,7 @@ admin_header(t('system_settings'));
   <div class="email-recipient-list" data-email-recipient-list>
     <?php foreach($savedRecipients as $email): ?><div class="email-recipient-row"><input name="order_email_recipients[]" type="email" maxlength="190" value="<?=e($email)?>" placeholder="orders@example.com"><button class="btn small danger" type="button" data-remove-email-recipient><?=e(t('remove'))?></button></div><?php endforeach; ?>
   </div>
-  <noscript><div class="alert danger">JavaScript is required to add more recipient rows.</div></noscript>
+  <noscript><div class="alert danger"><?=e(has_label('請啟用 JavaScript 以新增收件人。', 'Hãy bật JavaScript để thêm người nhận.', 'Enable JavaScript to add another recipient.'))?></div></noscript>
 </div>
 <?php $mailDiag=email_runtime_diagnostics(); ?>
 <div class="email-diagnostics"><div><span><?=e(t('email_php_mail'))?></span><strong><?=$mailDiag['mail_available']?e(t('email_available')):e(t('email_unavailable'))?></strong></div><div><span><?=e(t('email_server_transport'))?></span><strong><?=e($mailDiag['sendmail_path']!==''?$mailDiag['sendmail_path']:(($mailDiag['smtp_host']?:'—').($mailDiag['smtp_port']?':'.$mailDiag['smtp_port']:'')))?></strong></div></div>

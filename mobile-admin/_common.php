@@ -9,18 +9,21 @@ function ma_t(string $key): string {
     $lang=current_lang();
     $map=[
         'vi'=>[
+            'mobile_desk'=>'Nhận đơn trên điện thoại','app_version'=>'Ứng dụng','push_core'=>'Dịch vụ thông báo',
             'main_menu'=>'Menu quản trị','app_name'=>'Hồng Trà Tuổi Thơ · Nhận đơn','orders'=>'Đơn hàng','all'=>'Tất cả','new'=>'Đơn mới','accepted'=>'Đã nhận','done'=>'Hoàn tất','cancelled'=>'Đã hủy',
             'install'=>'Cài đặt App','push'=>'Bật thông báo','push_on'=>'Đã bật thông báo','sound'=>'Bật chuông','sound_on'=>'Chuông đã bật','logout'=>'Đăng xuất','view'=>'Xem đơn','accept'=>'Nhận đơn','back'=>'Quay lại',
             'customer'=>'Khách hàng','phone'=>'Điện thoại','address'=>'Địa chỉ','payment'=>'Thanh toán','note'=>'Ghi chú','time'=>'Thời gian','status'=>'Trạng thái','update'=>'Cập nhật trạng thái','details'=>'Chi tiết đơn hàng','qty'=>'Số lượng','price'=>'Thành tiền','total'=>'Tổng cộng','subtotal'=>'Tạm tính','discount'=>'Giảm giá','toppings'=>'Topping','ice'=>'Đá','sugar'=>'Đường','size'=>'Kích cỡ',
             'new_alert'=>'Có đơn hàng mới','stop'=>'Dừng chuông','notification_help'=>'Cho phép thông báo để nhận đơn ngay cả khi ứng dụng đang ở nền.','sound_help'=>'Chạm một lần để cho phép trình duyệt phát âm báo đơn mới.','install_ios'=>'Trên iPhone/iPad: mở menu Chia sẻ → Thêm vào Màn hình chính.','login'=>'Đăng nhập','username'=>'Tài khoản','password'=>'Mật khẩu','login_error'=>'Sai tài khoản hoặc mật khẩu.','empty'=>'Chưa có đơn hàng.','invoice'=>'Hóa đơn','yes'=>'Có','no'=>'Không','refresh'=>'Làm mới','quick_accept'=>'Nhận đơn ngay','installed'=>'Đã cài đặt','install_unavailable'=>'Hãy dùng chức năng “Thêm vào màn hình chính” của trình duyệt.'
         ],
         'en'=>[
+            'mobile_desk'=>'Mobile Order Desk','app_version'=>'App','push_core'=>'Push Core',
             'main_menu'=>'Admin menu','app_name'=>'Hồng Trà Tuổi Thơ · Order Desk','orders'=>'Orders','all'=>'All','new'=>'New','accepted'=>'Accepted','done'=>'Completed','cancelled'=>'Cancelled',
             'install'=>'Install App','push'=>'Enable notifications','push_on'=>'Notifications enabled','sound'=>'Enable ring','sound_on'=>'Ring enabled','logout'=>'Log out','view'=>'View','accept'=>'Accept','back'=>'Back',
             'customer'=>'Customer','phone'=>'Phone','address'=>'Address','payment'=>'Payment','note'=>'Note','time'=>'Time','status'=>'Status','update'=>'Update status','details'=>'Order details','qty'=>'Qty','price'=>'Amount','total'=>'Total','subtotal'=>'Subtotal','discount'=>'Discount','toppings'=>'Toppings','ice'=>'Ice','sugar'=>'Sugar','size'=>'Size',
             'new_alert'=>'New order received','stop'=>'Stop ring','notification_help'=>'Allow notifications to receive new-order alerts while the app is in the background.','sound_help'=>'Tap once to allow the browser to play the new-order ring.','install_ios'=>'On iPhone/iPad: Share → Add to Home Screen.','login'=>'Log in','username'=>'Username','password'=>'Password','login_error'=>'Invalid username or password.','empty'=>'No orders yet.','invoice'=>'Invoice','yes'=>'Yes','no'=>'No','refresh'=>'Refresh','quick_accept'=>'Accept now','installed'=>'Installed','install_unavailable'=>'Use your browser’s “Add to Home Screen” option.'
         ],
         'zh'=>[
+            'mobile_desk'=>'手機接單後台','app_version'=>'應用程式','push_core'=>'推播核心',
             'main_menu'=>'後台主目錄','app_name'=>'Hồng Trà Tuổi Thơ · 手機接單','orders'=>'訂單','all'=>'全部','new'=>'新訂單','accepted'=>'已接單','done'=>'已完成','cancelled'=>'已取消',
             'install'=>'安裝手機 App','push'=>'啟用推播','push_on'=>'推播已啟用','sound'=>'啟用鈴聲','sound_on'=>'鈴聲已啟用','logout'=>'登出','view'=>'查看訂單','accept'=>'接單','back'=>'返回',
             'customer'=>'客戶','phone'=>'電話','address'=>'地址','payment'=>'付款方式','note'=>'訂單備註','time'=>'時間','status'=>'狀態','update'=>'更新狀態','details'=>'訂單明細','qty'=>'數量','price'=>'金額','total'=>'總金額','subtotal'=>'小計','discount'=>'優惠折抵','toppings'=>'配料','ice'=>'冰量','sugar'=>'甜度','size'=>'杯型',
@@ -31,10 +34,7 @@ function ma_t(string $key): string {
 }
 function ma_status_label(string $s): string { return ma_t(in_array($s,['new','accepted','done','cancelled'],true)?$s:'status'); }
 function ma_lang_switcher(): string {
-    $q=$_GET; unset($q['lang']); $path=basename($_SERVER['PHP_SELF']??'index.php');
-    $out='<div class="ma-langs">';
-    foreach(['vi'=>'VI','en'=>'EN','zh'=>'中'] as $lang=>$label){ $q['lang']=$lang; $href=$path.'?'.http_build_query($q); $out.='<a class="'.(current_lang()===$lang?'active':'').'" href="'.e($href).'">'.e($label).'</a>'; }
-    return $out.'</div>';
+    return language_switcher('ma-langs', true);
 }
 function ma_sound_settings(): array {
     $enabled=setting('order_alert_enabled','1')==='1';
@@ -54,4 +54,7 @@ function ma_header(string $title=''): void {
     <div class="ma-alert" id="ma-alert" hidden><div><small><?=e(ma_t('new_alert'))?></small><strong data-alert-title></strong><span data-alert-meta></span></div><div class="ma-alert-actions"><a data-alert-view class="ma-btn primary" href="#"><?=e(ma_t('view'))?></a><button data-alert-stop class="ma-btn" type="button"><?=e(ma_t('stop'))?></button></div></div>
     <main class="ma-main"><?php
 }
-function ma_footer(): void { ?><footer class="ma-footer">Mobile Order Desk · v1.2 · App v19.15.0 / Push Core v19.1</footer></main><script src="<?=e(ma_url('app.js?v=1.1'))?>"></script><?php hqp_ui_config('mobile'); ?></body></html><?php }
+function ma_footer(): void {
+    $appVersion = is_readable(__DIR__.'/../VERSION') ? trim(file_get_contents(__DIR__.'/../VERSION')) : '';
+    ?><footer class="ma-footer"><?=e(ma_t('mobile_desk'))?> · v1.2<?php if ($appVersion !== ''): ?> · <?=e(ma_t('app_version'))?> v<?=e($appVersion)?><?php endif; ?> / <?=e(ma_t('push_core'))?> v<?=e(HQ_PUSH_VERSION)?></footer></main><script src="<?=e(ma_url('app.js?v=1.1'))?>"></script><?php hqp_ui_config('mobile'); ?></body></html><?php
+}

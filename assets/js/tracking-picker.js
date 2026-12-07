@@ -6,6 +6,55 @@
 (function () {
   'use strict';
 
+  var messages = {
+    vi: {
+      intro: 'Chế độ chọn phần tử: rê chuột vào nút cần theo dõi rồi bấm vào nút đó.',
+      pause: 'Tạm dừng để mở popup',
+      paused: 'Đang tạm dừng: bạn thao tác như bình thường (thao tác là thật, ví dụ bấm Hủy nhóm sẽ hủy thật). Mở popup xong, bấm Tiếp tục chọn.',
+      resume: 'Tiếp tục chọn',
+      one: 'Khớp 1 phần tử.',
+      many: 'Khớp {count} phần tử (các nút cùng loại đều được đếm).',
+      button: 'Nút: “{text}”.',
+      use: 'Dùng phần tử này',
+      more: 'Dùng và chọn thêm',
+      retry: 'Chọn lại',
+      added: 'Đã thêm vào thao tác. Rê chuột và bấm vào phần tử tiếp theo, hoặc quay lại tab admin để lưu.',
+      sent: 'Đã gửi về trang admin. Bạn có thể đóng tab này.',
+      missing: 'Không tìm thấy tab admin đã mở trang này. Hãy mở lại từ trang cấu hình.'
+    },
+    en: {
+      intro: 'Click the button you want to track.',
+      pause: 'Pause to open a popup',
+      paused: 'Selection is paused. Actions on this page take effect, including cancelling a group. Open the popup, then resume selection.',
+      resume: 'Resume selection',
+      one: 'Matches 1 element.',
+      many: 'Matches {count} elements. All matching buttons will be counted.',
+      button: 'Button: “{text}”.',
+      use: 'Use this element',
+      more: 'Use and select another',
+      retry: 'Select again',
+      added: 'Element added. Select another element or return to the admin tab to save.',
+      sent: 'Selection sent to the admin tab. You can close this tab.',
+      missing: 'The admin tab could not be found. Reopen the picker from tracking settings.'
+    },
+    zh: {
+      intro: '請點選要追蹤的按鈕。',
+      pause: '暫停選取以開啟彈出視窗',
+      paused: '選取已暫停。在此頁面的操作會實際生效，包括取消團購。開啟彈出視窗後，請按「繼續選取」。',
+      resume: '繼續選取',
+      one: '符合 1 個元素。',
+      many: '符合 {count} 個元素，所有符合的按鈕都會列入統計。',
+      button: '按鈕文字為「{text}」。',
+      use: '使用此元素',
+      more: '使用並繼續選取',
+      retry: '重新選取',
+      added: '已加入追蹤動作。請選取下一個元素，或回到後台分頁儲存。',
+      sent: '選取結果已送回後台，可以關閉此分頁。',
+      missing: '找不到開啟此頁面的後台分頁。請從追蹤設定重新開啟選取工具。'
+    }
+  };
+  var text = messages[document.documentElement.lang.split('-')[0]] || messages.vi;
+
   var BLUE = '#1a73e8';
   var GREEN = '#2e9f5b';
   var hoverBox = null;
@@ -155,8 +204,8 @@
     paused = false;
     chosen = null;
     clearMatches();
-    setBar('Chế độ chọn phần tử: rê chuột vào nút cần theo dõi rồi bấm vào nút đó.', '', [
-      { label: 'Tạm dừng để mở popup', primary: false, run: pause }
+    setBar(text.intro, '', [
+      { label: text.pause, primary: false, run: pause }
     ]);
   }
 
@@ -166,8 +215,8 @@
     locked = false;
     hoverBox.style.display = 'none';
     clearMatches();
-    setBar('Đang tạm dừng: bạn thao tác như bình thường (thao tác là thật, ví dụ bấm Hủy nhóm sẽ hủy thật). Mở popup xong, bấm Tiếp tục chọn.', '', [
-      { label: 'Tiếp tục chọn', primary: true, run: intro }
+    setBar(text.paused, '', [
+      { label: text.resume, primary: true, run: intro }
     ]);
   }
 
@@ -178,12 +227,12 @@
     locked = true;
     hoverBox.style.display = 'none';
     showMatches(selector);
-    var note = total === 1 ? 'Khớp 1 phần tử.' : 'Khớp ' + total + ' phần tử (các nút cùng loại đều được đếm).';
-    setBar(note + (chosen.text ? ' Nút: "' + chosen.text + '".' : ''), selector, [
-      { label: 'Dùng phần tử này', primary: true, run: function () { send(false); } },
-      { label: 'Dùng và chọn thêm', primary: false, run: function () { send(true); } },
-      { label: 'Chọn lại', primary: false, run: intro },
-      { label: 'Tạm dừng để mở popup', primary: false, run: pause }
+    var note = total === 1 ? text.one : text.many.replace('{count}', total);
+    setBar(note + (chosen.text ? ' ' + text.button.replace('{text}', function () { return chosen.text; }) : ''), selector, [
+      { label: text.use, primary: true, run: function () { send(false); } },
+      { label: text.more, primary: false, run: function () { send(true); } },
+      { label: text.retry, primary: false, run: intro },
+      { label: text.pause, primary: false, run: pause }
     ]);
   }
 
@@ -199,12 +248,12 @@
     clearMatches();
     if (ok && keepOpen === true) {
       intro();
-      setBar('Đã thêm vào thao tác. Rê chuột và bấm vào phần tử tiếp theo, hoặc quay lại tab admin để lưu.', '', []);
+      setBar(text.added, '', []);
     } else if (ok) {
-      setBar('Đã gửi về trang admin. Bạn có thể đóng tab này.', chosen.selector, []);
+      setBar(text.sent, chosen.selector, []);
       window.setTimeout(function () { try { window.close(); } catch (error) { /* trình duyệt chặn */ } }, 600);
     } else {
-      setBar('Không tìm thấy tab admin đã mở trang này. Hãy mở lại từ trang cấu hình.', chosen.selector, []);
+      setBar(text.missing, chosen.selector, []);
     }
   }
 

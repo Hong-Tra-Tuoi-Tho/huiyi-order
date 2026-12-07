@@ -29,7 +29,7 @@ if (isset($_GET['download']) && $_GET['download'] === '1') {
 }
 $running = trim((string)file_get_contents(__DIR__.'/../VERSION'));
 $prefix = 'hdd-'.str_replace('.', '-', $version);
-$titleKey = current_lang() === 'zh' ? 'title_zh' : 'title_vi';
+$titleKey = 'title_' . current_lang();
 admin_header($labels['title']);
 ?>
 <link rel="stylesheet" href="<?=e(base_url('assets/css/developer.css?v=19.14.4'))?>">
@@ -42,12 +42,12 @@ admin_header($labels['title']);
   <?php if ($workflowVersion !== null): ?><nav class="hdd-shortcuts" aria-label="<?=e($labels['read'])?>"><a href="<?=e(base_url('admin/developer.php?version='.rawurlencode($workflowVersion)))?>"<?=$version === $workflowVersion ? ' aria-current="page"' : ''?>><?=e($workflowLabels[current_lang()] ?? $workflowLabels['vi'])?> · <?=e($workflowVersion)?></a><a href="<?=e(base_url('admin/developer.php?version=19.9.1'))?>"<?=$version === '19.9.1' ? ' aria-current="page"' : ''?>><?=e($labels['baseline'])?> · 19.9.1</a></nav><?php endif; ?>
   <div class="hdd-shell">
     <aside class="hdd-sidebar">
-      <details class="hdd-history" open><summary><?=e($labels['history'])?></summary><nav class="hdd-version-grid" aria-label="<?=e($labels['history'])?>"><?php foreach ($releases as $releaseVersion => $metadata): ?><a class="hdd-release<?=$releaseVersion === $version ? ' active' : ''?>" href="<?=e(base_url('admin/developer.php?version='.rawurlencode($releaseVersion)))?>"<?=$releaseVersion === $version ? ' aria-current="page"' : ''?>><strong><?=e($releaseVersion)?></strong><span><?=e($metadata[$titleKey])?></span><small><?=e($metadata['date'])?></small></a><?php endforeach; ?></nav></details>
+      <details class="hdd-history" open><summary><?=e($labels['history'])?></summary><nav class="hdd-version-grid" aria-label="<?=e($labels['history'])?>"><?php foreach ($releases as $releaseVersion => $metadata): ?><a class="hdd-release<?=$releaseVersion === $version ? ' active' : ''?>" href="<?=e(base_url('admin/developer.php?version='.rawurlencode($releaseVersion)))?>"<?=$releaseVersion === $version ? ' aria-current="page"' : ''?>><strong><?=e($releaseVersion)?></strong><span><?=e($metadata[$titleKey] ?? $metadata['title_vi'])?></span><small><?=e($metadata['date'])?></small></a><?php endforeach; ?></nav></details>
       <details class="hdd-toc" open><summary><?=e($labels['contents'])?></summary><nav aria-label="<?=e($labels['contents'])?>"><?php foreach (hdd_outline($document['markdown'], $prefix) as $item): ?><a href="#<?=e($item['id'])?>" class="hdd-toc-level-<?=$item['level']?>"><?=e($item['title'])?></a><?php endforeach; ?></nav></details>
       <p class="hdd-append-note"><?=e($labels['append'])?></p>
     </aside>
     <article class="hdd-document">
-      <div class="hdd-record-heading"><span><?=e($labels['snapshot'])?> · <?=e($document['date'])?></span><h2><?=e($version.' · '.$document[$titleKey])?></h2><p><?=e($labels['snapshot_note'])?></p></div>
+      <div class="hdd-record-heading"><span><?=e($labels['snapshot'])?> · <?=e($document['date'])?></span><h2><?=e($version.' · '.($document[$titleKey] ?? $document['title_vi']))?></h2><p><?=e($labels['snapshot_note'])?></p></div>
       <div class="hdd-prose"><?=hdd_render_markdown($document['markdown'], $prefix)?></div>
     </article>
   </div>

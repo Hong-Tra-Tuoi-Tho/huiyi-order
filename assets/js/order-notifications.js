@@ -7,16 +7,22 @@
   const lang = ['zh', 'en'].includes(cfg.lang) ? cfg.lang : 'vi';
   const words = {
     zh: {
+      granted: '已允許', blocked: '已封鎖', notRequested: '尚未決定', core: '推播核心', mobileDesk: '手機接單', adminDesk: '總部後台',
+      schemaError: '推播資料庫更新失敗。請檢查 CREATE 和 ALTER 權限。', workerTimeout: '推播服務啟動逾時。請重新載入應用程式。',
       title: '接單通知檢查', settings: '通知設定', ready: '推播已連接', enable: '啟用／修復此手機推播', disable: '停用此手機推播', test: '伺服器推播測試', delay: '15 秒後測試（可先鎖屏）', close: '關閉', refresh: '重新檢查', install: '安裝 App', wake: '保持螢幕亮起（前景接單）',
       intro: '前景：自訂鈴聲。背景／鎖屏：系統推播，不會持續播放上傳音效。', installHelp: 'iPhone／iPad：Safari 分享 → 加入主畫面，再從桌面圖示開啟並允許通知。Android：瀏覽器選單 → 安裝應用程式。',
       device: '此裝置', installed: '獨立 App 模式', browser: '瀏覽器分頁模式', permission: '通知權限', worker: '推播服務範圍', subscription: '伺服器訂閱', runtime: '伺服器環境', network: '訂單連線', records: '本機最近推播紀錄', none: '尚無紀錄', registered: '已驗證儲存', notSaved: '未完成註冊，請啟用／修復', inactive: '已停用，請重新啟用', keyMismatch: '金鑰或範圍不符，請修復', checking: '檢查中…', online: '連線正常', offline: '離線／連線失敗，重連後補查訂單', login: '登入已到期，請重新登入', sound: '啟用鈴聲', soundReady: '鈴聲已啟用', soundBlocked: '請點「啟用鈴聲」允許播放', queued: '等待發送', sending: '發送中', accepted: '推播服務已接受（不代表手機已收到）', received: '手機已處理通知（不代表已讀）', failed: '發送失敗', retry: '等待重試', expired: '已逾時', cancelled: '已取消', error: '操作失敗', delayNow: '測試已開始。現在可鎖屏，伺服器約 15 秒後發送。', saved: '此手機訂閱已成功存入伺服器。', disabled: '已停用此 App 的推播。', newOrder: '收到新訂單', pending: '待接單', view: '查看訂單', stop: '停止鈴聲', unsupported: '此環境不支援 Web Push；iPhone 請先加入主畫面。', denied: '通知被封鎖，請到此 App／瀏覽器的通知設定允許後重試。', secure: '需使用目前正式網站的 HTTPS 網址。', awake: '螢幕保持亮起', wakeOff: '保持亮屏已關閉', wakeError: '無法保持亮屏，請確認 App 在前景且裝置允許。', testLimit: '請等 20 秒後再測試。', cron: '重試排程最後執行', noCron: '尚未執行；可依說明設定 cPanel Cron', http: '服務回應', detail: '診斷碼', testSent: '測試已送交伺服器，請查看通知與下方紀錄。', repairKey: '訂閱金鑰已變更，請重新啟用／修復。'
     },
     vi: {
+      granted: 'Đã cho phép', blocked: 'Đã chặn', notRequested: 'Chưa chọn', core: 'Dịch vụ thông báo', mobileDesk: 'Nhận đơn trên điện thoại', adminDesk: 'Quản trị trụ sở',
+      schemaError: 'Không cập nhật được cơ sở dữ liệu thông báo. Hãy kiểm tra quyền CREATE và ALTER.', workerTimeout: 'Dịch vụ thông báo khởi động quá lâu. Hãy tải lại ứng dụng.',
       title: 'Kiểm tra thông báo đơn hàng', settings: 'Cài đặt thông báo', ready: 'Đã kết nối thông báo', enable: 'Bật / sửa thông báo thiết bị này', disable: 'Tắt thông báo thiết bị này', test: 'Thử đẩy từ máy chủ', delay: 'Thử sau 15 giây (có thể khóa màn hình)', close: 'Đóng', refresh: 'Kiểm tra lại', install: 'Cài đặt App', wake: 'Giữ màn hình sáng khi nhận đơn',
       intro: 'Khi mở App: chuông tùy chỉnh. Khi ở nền / khóa màn hình: thông báo hệ thống, không phát chuông tùy chỉnh liên tục.', installHelp: 'iPhone/iPad: Safari → Chia sẻ → Thêm vào Màn hình chính. Mở từ biểu tượng và cho phép thông báo. Android: menu trình duyệt → Cài đặt ứng dụng.',
       device: 'Thiết bị này', installed: 'Chế độ App độc lập', browser: 'Chế độ tab trình duyệt', permission: 'Quyền thông báo', worker: 'Phạm vi dịch vụ đẩy', subscription: 'Đăng ký trên máy chủ', runtime: 'Máy chủ', network: 'Kết nối đơn hàng', records: 'Lịch sử đẩy của thiết bị', none: 'Chưa có dữ liệu', registered: 'Đã xác nhận lưu', notSaved: 'Chưa đăng ký hoàn tất. Hãy bật / sửa.', inactive: 'Đã tắt. Hãy bật lại.', keyMismatch: 'Khóa / phạm vi không khớp. Hãy sửa.', checking: 'Đang kiểm tra…', online: 'Kết nối bình thường', offline: 'Mất kết nối. Sẽ kiểm tra đơn khi kết nối lại.', login: 'Phiên đăng nhập hết hạn. Hãy đăng nhập lại.', sound: 'Bật chuông', soundReady: 'Chuông đã bật', soundBlocked: 'Chạm “Bật chuông” để cho phép phát âm thanh.', queued: 'Chờ gửi', sending: 'Đang gửi', accepted: 'Dịch vụ đẩy đã nhận (chưa xác nhận điện thoại nhận)', received: 'Thiết bị đã xử lý thông báo (không phải đã đọc)', failed: 'Gửi thất bại', retry: 'Chờ thử lại', expired: 'Hết hạn', cancelled: 'Đã hủy', error: 'Không thực hiện được', delayNow: 'Đã bắt đầu thử. Có thể khóa màn hình; máy chủ sẽ gửi sau khoảng 15 giây.', saved: 'Đã lưu đăng ký thiết bị trên máy chủ.', disabled: 'Đã tắt thông báo cho App này.', newOrder: 'Có đơn hàng mới', pending: 'Đơn chờ nhận', view: 'Xem đơn', stop: 'Dừng chuông', unsupported: 'Môi trường này không hỗ trợ Web Push. Trên iPhone, hãy thêm vào Màn hình chính.', denied: 'Thông báo bị chặn. Hãy cho phép trong cài đặt App / trình duyệt.', secure: 'Hãy dùng địa chỉ HTTPS chính thức của website hiện tại.', awake: 'Đang giữ màn hình sáng', wakeOff: 'Đã tắt giữ màn hình sáng', wakeError: 'Không thể giữ màn hình sáng. Hãy mở App ở phía trước.', testLimit: 'Chờ 20 giây rồi thử lại.', cron: 'Lần chạy lịch thử lại gần nhất', noCron: 'Chưa chạy; xem hướng dẫn cPanel Cron', http: 'Phản hồi dịch vụ', detail: 'Mã chẩn đoán', testSent: 'Đã gửi yêu cầu thử. Kiểm tra thông báo và lịch sử bên dưới.', repairKey: 'Khóa đăng ký đã đổi. Hãy bật / sửa lại.'
     },
     en: {
+      granted: 'Allowed', blocked: 'Blocked', notRequested: 'Not decided', core: 'Push core', mobileDesk: 'Mobile order desk', adminDesk: 'Headquarters admin',
+      schemaError: 'Database push migration failed. Check CREATE and ALTER permissions.', workerTimeout: 'Service worker activation timed out. Reload the app.',
       title: 'Order notification check', settings: 'Notification settings', ready: 'Push connected', enable: 'Enable / repair this device', disable: 'Disable push on this device', test: 'Test server push', delay: 'Test after 15 seconds (lock screen)', close: 'Close', refresh: 'Check again', install: 'Install App', wake: 'Keep screen awake for order desk',
       intro: 'Foreground: custom ring. Background / lock screen: system push, not a continuous custom ringtone.', installHelp: 'iPhone/iPad: Safari → Share → Add to Home Screen. Open that icon and allow notifications. Android: browser menu → Install app.', device: 'This device', installed: 'Standalone App', browser: 'Browser tab', permission: 'Permission', worker: 'Push worker scope', subscription: 'Server subscription', runtime: 'Server environment', network: 'Order connection', records: 'Recent push attempts for this device', none: 'No records yet', registered: 'Confirmed saved', notSaved: 'Not fully registered. Enable / repair first.', inactive: 'Disabled. Enable again.', keyMismatch: 'Key / scope mismatch. Repair required.', checking: 'Checking…', online: 'Connected', offline: 'Offline / disconnected. Pending orders will be checked after reconnecting.', login: 'Session expired. Log in again.', sound: 'Enable ring', soundReady: 'Ring enabled', soundBlocked: 'Tap Enable ring to allow audio playback.', queued: 'Queued', sending: 'Sending', accepted: 'Push service accepted (not proof of phone receipt)', received: 'Device processed notification (not proof of reading)', failed: 'Failed', retry: 'Waiting to retry', expired: 'Expired', cancelled: 'Cancelled', error: 'Action failed', delayNow: 'Test started. Lock the screen now; the server sends in about 15 seconds.', saved: 'Device subscription saved on the server.', disabled: 'Push disabled for this App.', newOrder: 'New order received', pending: 'Pending', view: 'View order', stop: 'Stop ring', unsupported: 'Web Push is unavailable here. On iPhone, add to Home Screen first.', denied: 'Notifications are blocked. Allow them in App / browser settings.', secure: 'Use the current website’s official HTTPS address.', awake: 'Screen wake lock active', wakeOff: 'Screen wake lock off', wakeError: 'Cannot keep screen awake. Keep the App in the foreground.', testLimit: 'Wait 20 seconds before another test.', cron: 'Last retry scheduler run', noCron: 'Not run; see cPanel Cron instructions', http: 'Service response', detail: 'Diagnostic code', testSent: 'Test request sent. Check the notification and records below.', repairKey: 'Subscription key changed. Enable / repair again.'
     }
@@ -38,7 +44,7 @@
   const panel = node('dialog', undefined, 'hq-push-dialog'); panel.id = 'hq-push-dialog';
   const head = node('div', undefined, 'hq-push-head'); head.append(node('h2', t.title));
   const close = node('button', t.close); close.type = 'button'; close.addEventListener('click', () => panel.close()); head.append(close); panel.append(head);
-  panel.append(node('small', 'Core v19.1 · ' + (cfg.app === 'mobile' ? 'Mobile v1.1' : 'Admin v19.1'), 'hq-push-version'));
+  panel.append(node('small', `${t.core} v${cfg.version} · ${cfg.app === 'mobile' ? t.mobileDesk : t.adminDesk}`, 'hq-push-version'));
   panel.append(node('p', t.intro), node('p', t.installHelp, 'hq-push-help'));
   const message = node('p', '', 'hq-push-message'); message.setAttribute('role', 'status'); panel.append(message);
   const fields = node('dl', undefined, 'hq-push-fields'), fieldValues = {};
@@ -53,6 +59,7 @@
   function pushButtonText(ready) {
     const label = btn?.querySelector('[data-push-label]') || btn?.querySelector('span');
     if (label) label.textContent = ready ? t.ready : t.settings;
+    btn?.setAttribute('aria-label', ready ? t.ready : t.settings);
     btn?.classList.toggle('ready', ready); btn?.classList.toggle('active', ready);
   }
   function renderJobs(jobs) {
@@ -67,7 +74,9 @@
   }
   function render() {
     fieldValues.device.textContent = standalone() ? t.installed : t.browser;
-    fieldValues.permission.textContent = 'Notification' in window ? Notification.permission : t.unsupported;
+    fieldValues.permission.textContent = 'Notification' in window
+      ? ({granted: t.granted, denied: t.blocked, default: t.notRequested}[Notification.permission] || t.notRequested)
+      : t.unsupported;
     fieldValues.worker.textContent = registration?.active ? registration.scope : t.checking;
     fieldValues.subscription.textContent = registered ? t.registered : (lastData?.state === 'inactive' ? t.inactive : t.notSaved);
     fieldValues.network.textContent = liveState;
@@ -81,8 +90,7 @@
     return ({
       login_required: t.login, csrf_expired: t.login, unsupported: t.unsupported, permission_denied: t.denied,
       origin_mismatch: t.secure, test_rate_limit: t.testLimit, key_changed_reload: t.repairKey, enable_first: t.notSaved,
-      push_schema_error: 'Database push migration failed. Check CREATE / ALTER permissions.',
-      worker_timeout: 'Service Worker activation timed out. Reload this App.', network_error: t.offline
+      push_schema_error: t.schemaError, worker_timeout: t.workerTimeout, network_error: t.offline
     })[code] || `${t.error}: ${code}`;
   }
   const bytes = value => Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -231,7 +239,14 @@
   let ringing = false, ringId = 0, lastSoundId = 0, pending = [];
   /* [CUSTOM_SHARED_STORAGE_KEYS_END] */
   const tabId = Math.random().toString(36).slice(2), leaseKey = storagePrefix + 'ring-lease';
-  function soundLabel() { const el = soundBtn?.querySelector('[data-sound-label]') || soundBtn?.querySelector('span'); if (el) el.textContent = soundReady ? t.soundReady : t.sound; soundBtn?.classList.toggle('ready', soundReady); soundBtn?.classList.toggle('active', soundReady); }
+  function soundLabel() {
+    const el = soundBtn?.querySelector('[data-sound-label]') || soundBtn?.querySelector('span');
+    const text = soundReady ? t.soundReady : t.sound;
+    if (el) el.textContent = text;
+    soundBtn?.setAttribute('aria-label', text);
+    soundBtn?.classList.toggle('ready', soundReady);
+    soundBtn?.classList.toggle('active', soundReady);
+  }
   function ownLease() { try { const l = JSON.parse(local.get(leaseKey) || 'null'); if (l && l.id !== tabId && l.until > Date.now()) return false; local.set(leaseKey, JSON.stringify({ id: tabId, until: Date.now() + 14000 })); return true; } catch (_) { return true; } }
   /* [CUSTOM_STOP_BTN_VISIBILITY_START]
    * Keep Stop Ring button visibility strictly in sync with the active ringing state:
@@ -327,7 +342,7 @@
     if (toast) {
       toast.hidden = false; const h = toast.querySelector('[data-alert-title]'), m = toast.querySelector('[data-alert-meta]'), a = toast.querySelector('[data-alert-view]');
       if (h) h.textContent = `${t.pending} ${pendingCount} · #${order.order_no}`;
-      if (m) m.textContent = `${order.customer_name} · ${Number(order.total_amount || 0).toLocaleString('en-US')}`;
+      if (m) m.textContent = `${order.customer_name} · ${Number(order.total_amount || 0).toLocaleString(document.documentElement.lang)}`;
       if (a) a.href = cfg.orderUrl + '?id=' + encodeURIComponent(order.id);
     }
     if (ringing && !pending.some(o => Number(o.id) === ringId)) stopSound();
@@ -345,8 +360,8 @@
      */
     if (document.visibilityState === 'hidden' && 'Notification' in window && Notification.permission === 'granted' && id > lastSoundId) {
       try {
-        new Notification(t.newOrder || 'Có đơn hàng mới', {
-          body: `#${order.order_no} - ${order.customer_name} (${Number(order.total_amount || 0).toLocaleString('vi-VN')}đ)`,
+        new Notification(t.newOrder, {
+          body: `#${order.order_no} - ${order.customer_name} (${Number(order.total_amount || 0).toLocaleString(document.documentElement.lang)}đ)`,
           icon: '/assets/icons/order-icon-192.png',
           tag: 'new-order-' + order.id
         });
