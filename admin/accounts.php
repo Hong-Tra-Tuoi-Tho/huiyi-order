@@ -6,6 +6,16 @@ require_once __DIR__.'/../lib/permission_views.php';
 header('Cache-Control: private, no-store, max-age=0');header('X-Robots-Tag: noindex, nofollow');
 $error='';$message=(string)($_SESSION['admin_account_flash']??'');unset($_SESSION['admin_account_flash']);
 
+// Tải danh mục quyền về dạng file JSON (chỉ người có quyền quản lý chức vụ và quyền).
+if($_SERVER['REQUEST_METHOD']==='GET'&&($_GET['export']??'')==='1'&&haa_rbac_ready()&&(($_GET['tab']??'')==='catalog')){
+ $exportGuard=(is_string($_GET['guard']??null)&&hrp_guard_known($_GET['guard']))?$_GET['guard']:'admin';
+ try{hrp_require_manager($exportGuard,(int)(haa_current()['id']??0),'role.manage');}catch(HrpError $e){http_response_code(403);exit(e(hrp_error_text($e->getMessage())));}
+ header('Content-Type: application/json; charset=utf-8');
+ header('Content-Disposition: attachment; filename="permission-catalog-'.$exportGuard.'-'.date('Ymd-His').'.json"');
+ echo json_encode(hrp_catalog_export($exportGuard),JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_PRETTY_PRINT);
+ exit;
+}
+
 // Phân quyền theo chức vụ: tab đang xem (roles, catalog hoặc mặc định là danh sách tài khoản).
 $rbac=haa_rbac_ready();
 $tab=($rbac&&is_string($_GET['tab']??null)&&in_array($_GET['tab'],['roles','catalog'],true))?$_GET['tab']:'accounts';
@@ -30,7 +40,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
  }catch(HaaAccountError $e){
   $error=haa_t($e->getMessage());http_response_code($e->getMessage()==='forbidden'?403:409);
  }catch(HrpError $e){
-  $error=hrp_error_text($e->getMessage());http_response_code($e->getMessage()==='forbidden'?403:409);
+  $error=hrp_error_text($e->getMessage());if(hrp_import_detail()!=='')$error.=' ('.hrp_import_detail().')';http_response_code($e->getMessage()==='forbidden'?403:409);
  }
 }
 
@@ -53,9 +63,9 @@ function haa_account_form(?array $row=null): void {
 }
 admin_header(haa_t('accounts'));
 ?>
-<link rel="stylesheet" href="<?=e(base_url('assets/css/admin-permissions.css?v=22'))?>">
+<link rel="stylesheet" href="<?=e(base_url('assets/css/admin-permissions.css?v=23'))?>">
 <?php if($rbac&&$tab==='accounts')hrp_view_tabs($tab);?>
-<?php if($error):?><div class="alert danger" role="alert"><?=e($error)?></div><?php endif;?><?php if($message):?><div class="alert" role="status"><?=e(hrp_t($message))?></div><?php endif;?>
+<?php if($error):?><div class="alert danger" role="alert"><?=e($error)?></div><?php endif;?><?php if($message):?><div class="alert" role="status"><?=e(preg_match('/^(\w+):(\d+):(\d+)$/',$message,$mm)?hrp_t($mm[1],(int)$mm[2],(int)$mm[3]):hrp_t($message))?></div><?php endif;?>
 <?php if($tab==='roles'):hrp_view_roles($guard,$roleId);elseif($tab==='catalog'):hrp_view_catalog($guard,$roleId);else:?>
 <p class="admin-account-intro"><?=e(haa_t('intro'))?></p>
 <div class="admin-account-stats"><div class="admin-account-stat"><span><?=e(haa_t('total'))?></span><strong><?=count($rows)?></strong></div><?php foreach($roleOptions as $roleCode=>$roleLabel):?><div class="admin-account-stat"><span><?=e($roleLabel)?></span><strong><?=count(array_filter($rows,fn($r)=>$r['role_code']===$roleCode))?></strong></div><?php endforeach;?></div>
@@ -66,5 +76,5 @@ admin_header(haa_t('accounts'));
 <p class="admin-account-guard"><?=e(haa_t('owner_guard'))?></p>
 <?php if($audit):?><section class="admin-account-audit"><h2><?=e(haa_t('audit'))?></h2><ul><?php foreach($audit as $event):?><li><?=e($event['created_at'].' · #'.$event['actor_id'].' → #'.$event['target_id'].' · '.haa_t(['create'=>'create','update'=>'edit','delete'=>'delete'][$event['action']]??'action'))?></li><?php endforeach;?></ul></section><?php endif;?>
 <?php endif;?>
-<?php if($rbac):?><script src="<?=e(base_url('assets/js/admin-permissions.js?v=7'))?>" defer></script><?php endif;?>
+<?php if($rbac):?><script src="<?=e(base_url('assets/js/admin-permissions.js?v=8'))?>" defer></script><?php endif;?>
 <?php admin_footer(); ?>

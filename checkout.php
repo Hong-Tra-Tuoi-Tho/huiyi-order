@@ -5,6 +5,7 @@ require_once __DIR__ . '/lib/group_payment_views.php';
 require_once __DIR__ . '/lib/promotion_views.php';
 require_once __DIR__ . '/lib/customer_checkout.php';
 require_once __DIR__ . '/lib/group_views.php'; // hyg_render_steps(): group order guide
+require_once __DIR__ . '/lib/mini_game_spin.php';
 header('Cache-Control: private, no-store, max-age=0');
 $groupCheckout = null;
 $cart = $_SESSION['cart'] ?? [];
@@ -44,7 +45,13 @@ if (!$groupCheckout && ($uncertainToken = hcq_unknown_token(hcq_context()))) {
   front_footer();
   exit;
 }
-if (!$cart) redirect(base_url('index.php'));
+// Giỏ trong session có thể đã cũ: bỏ món ngừng bán và cập nhật giá trước khi hiện số tiền.
+if (!$groupCheckout) {
+  cart_sync_catalog();
+  $cart = $_SESSION['cart'] ?? [];
+}
+// Giỏ bị bỏ hết món thì về giỏ hàng để khách đọc được lý do.
+if (!$cart) redirect(base_url(!empty($_SESSION['cart_notice']) && !hcgs_locked() ? 'cart.php' : 'index.php'));
 // Giỏ thường có combo chưa chọn đủ nước: quay lại giỏ để chọn tiếp.
 if (!$groupCheckout && !hcc_all_complete($cart)) redirect(base_url('cart.php'));
 $promotion = $groupCheckout ? promotion_room_choice($groupCheckout['room'], $cart) : promotion_cart_choice($cart);
@@ -106,9 +113,11 @@ if ($checkoutUnknown) {
 }
 // Every full ten drinks grants one chance now; the session locks the cart (or the group room) until it is submitted or expires.
 $gameSession = null;
+$wheelOn = wheel_game_enabled();
 if (!$checkoutUnknown) {
   // VOUCHER-TEMP: chỉ xét ưu đãi (promo_discount); mã giảm giá không làm mất lượt rút thưởng.
-  $gameChances = $promotion['mode'] === 'draw' && (float)($coupon['promo_discount'] ?? $coupon['discount']) <= 0 ? (int)$promotion['expected_chances'] : 0;
+  // Vòng quay không dùng phiên 15 phút của lật thẻ; đơn nhóm vẫn mở phiên không lượt để giữ đồng hồ hủy phòng.
+  $gameChances = !$wheelOn && $promotion['mode'] === 'draw' && (float)($coupon['promo_discount'] ?? $coupon['discount']) <= 0 ? (int)$promotion['expected_chances'] : 0;
   // Drinks added after a play: the running session grows to the new drink count (a Facebook-share bonus chance is kept).
   if (!$groupCheckout && $gameChances > 0) hcgs_grow_group_session('', (int)$promotion['eligible_qty'], $gameChances);
   $gameSession = hcgs_open((int)$promotion['eligible_qty'], $gameChances, (string)($groupCheckout['room']['public_id'] ?? ''));
@@ -127,6 +136,35 @@ if ($groupCheckout && !empty($GLOBALS['hcgs_group_dropped'])) redirect(base_url(
 $gamePrizeSession = $gameSession ?: hcgs_prize_row((string)($groupCheckout['room']['public_id'] ?? ''));
 $gameCash = hcgs_cash_discount($cart, $coupon, $gamePrizeSession);
 $checkoutTotal = max(0, $checkoutTotal - $gameCash['discount']);
+// Vòng quay: kết quả giữ theo phiên tới khi đặt đơn, ở đây chỉ tính lại theo giỏ hiện tại.
+$wheel = null;
+$wheelQuote = ['discount' => 0, 'prizes' => []];
+if ($wheelOn && !$checkoutUnknown && $promotion['mode'] === 'draw' && (float)($coupon['promo_discount'] ?? $coupon['discount']) <= 0) {
+  hms_schema();
+  $wheelMemberId = $checkoutMember ? (int)$checkoutMember['id'] : null;
+  $wheelDrinks = promotion_game_qty($cart);
+  $wheelChances = game_chances_for_drink_qty($wheelDrinks);
+  $wheelSegmentCount = count(hms_pickable_segments());
+  if ($wheelChances > 0 && $wheelSegmentCount >= 2) {
+    hms_guest_token(true);
+    $wheelSession = hms_find_session($wheelMemberId, hms_guest_token(), (string)($groupCheckout['room']['public_id'] ?? ''));
+    $wheelResults = hms_plays($wheelSession, $wheelChances);
+    $wheel = [
+      'group' => (string)($groupCheckout['room']['public_id'] ?? ''),
+      'qty' => $wheelDrinks,
+      'chances' => $wheelChances,
+      'results' => $wheelResults,
+      'remaining' => max(0, $wheelChances - count($wheelResults)),
+    ];
+    $wheelQuote = hms_quote($wheelMemberId, hms_guest_token(), $wheel['group'], $cart, (int)round($checkoutSubtotal), (int)round($checkoutTotal));
+    $checkoutTotal = max(0, $checkoutTotal - $wheelQuote['discount']);
+  }
+}
+$gameRemaining = $wheel ? $wheel['remaining'] : hcgs_remaining($gameSession);
+// Bảng chia tiền của nhóm cũng phải trừ quà Mini Game vừa trúng.
+if ($groupPayment) {
+  $groupPayment = hyg_apply_late_discount($groupPayment, $checkoutSubtotal - $checkoutTotal);
+}
 // Free drink/topping prizes are added as 0đ gift lines with the quantity set in the prize settings.
 $gameGifts = hcgs_gift_rewards($gamePrizeSession);
 $gameFlash = $_SESSION['hcgs_flash'] ?? '';
@@ -147,9 +185,10 @@ front_header(t('order_info'));
         <p><?= e(htp_ux('unknown')) ?></p><a class="btn" href="<?= e(base_url('payment.php?order=' . rawurlencode($checkoutRequest['order_no']))) ?>"><?= e(htp_ux('check_order')) ?></a>
       </div><?php elseif ($checkoutError || $fieldErrors): ?><div class="alert danger checkout-error-summary" role="alert" tabindex="-1" data-checkout-errors><?= e($checkoutError ?: htp_ux('draft_error')) ?></div><?php endif; ?>
     <?php if ($gameFlash): ?><div class="alert danger" role="alert"><?= e($gameFlash) ?></div><?php endif; ?>
+    <?php if (!$groupCheckout): ?><?= cart_notice_html() ?><?php endif; ?>
 
     <!-- Nếu hết lượt chơi tắt mini-game -->
-    <?php if ($gameSession && hcgs_remaining($gameSession) > 0): ?>
+    <?php if (!$wheelOn && $gameSession && hcgs_remaining($gameSession) > 0): ?>
       <section class="alert success checkout-game-session<?= (int)$gameSession['granted_chances'] > 0 ? '' : ' is-timer-only' ?>" data-game-session data-remaining="<?= max(0, (int)$gameSession['remaining']) ?>">
         <?php $gameHasChances = (int)$gameSession['granted_chances'] > 0; ?>
         <?php if ($gameHasChances): ?>
@@ -165,12 +204,13 @@ front_header(t('order_info'));
           <?php
           // Gợi ý mua thêm cho đủ bội số 10 ly kế tiếp (VD: 35 => 40, 32 => 40).
           $gameDrinkQty = (int)$gameSession['drink_qty'];
-          $gameMoreQty = (10 - $gameDrinkQty % 10) % 10;
+          $perChance = game_cups_per_chance();
+          $gameMoreQty = ($perChance - $gameDrinkQty % $perChance) % $perChance;
 
           ?>
 
           <!-- Hiển thị thông báo đề nghị mua thêm nước ở khung mini-game -->
-          <?php if ($gameMoreQty > 0 && $gameMoreQty <= 5): ?>
+          <?php if ($gameMoreQty > 0 && $gameMoreQty <= intdiv($perChance, 2)): ?>
             <p class="checkout-game-upsell">
               <?= e(hcgs_text('upsell', ['more' => $gameMoreQty])) ?>
             </p>
@@ -265,7 +305,7 @@ front_header(t('order_info'));
       </p>
       <a href="<?= e(base_url('member/index.php')) ?>"><?= e(mt('member_entry')) ?></a>
     </div> -->
-    <form method="post" action="<?= e(base_url('actions/submit_order.php')) ?>" class="checkout-form" id="checkoutForm" data-checkout-form data-game-remaining="<?= hcgs_remaining($gameSession) ?>" data-submitting-label="<?= e(htp_ux('submitting')) ?>">
+    <form method="post" action="<?= e(base_url('actions/submit_order.php')) ?>" class="checkout-form" id="checkoutForm" data-checkout-form data-game-remaining="<?= $gameRemaining ?>" data-submitting-label="<?= e(htp_ux('submitting')) ?>">
       <?= csrf_field() ?>
       <input type="hidden" name="checkout_token" value="<?= e($checkoutToken) ?>">
       <?php if (!$groupCheckout): ?><input type="hidden" name="promotion_signature" value="<?= e(promotion_quote_signature($cart)) ?>"><?php endif; ?>
@@ -329,7 +369,7 @@ front_header(t('order_info'));
           .address-cascade{grid-template-columns:1fr;padding:14px}
         }
       </style>
-      <script src="<?= e(base_url('assets/js/checkout-address.js?v=1.0.0')) ?>" defer></script>
+      <script src="<?= e(base_url('assets/js/checkout-address.js?v=1.0.1')) ?>" defer></script>
 
       <!-- Phương thức thanh toán nằm ngay dưới địa chỉ giao hàng: đơn nhóm (trừ chia tiền riêng) cũng chọn Chuyển khoản / Tiền mặt tại đây. -->
       <?php $groupChoosesPay = $groupPayment && $groupPayCode !== 'split'; ?>
@@ -450,6 +490,15 @@ front_header(t('order_info'));
     foreach ($gameGifts as $gift) {
       $reviewQty += (int)$gift['qty'];
     }
+    foreach ($wheelQuote['prizes'] as $prize) {
+      foreach ($prize['gifts'] as $gift) {
+        $reviewQty += (int)$gift['qty'];
+      }
+    }
+    $wheelItems = $wheelQuote['prizes'] ? hms_gift_items($wheelQuote) : [];
+    foreach ($wheelItems as $item) {
+      $reviewQty += (int)$item['qty'];
+    }
     ?>
     <!-- Chi tiết đơn hàng: dropdown, mặc định thu gọn; tổng tiền bên dưới luôn hiện. -->
     <details class="order-review-details">
@@ -496,29 +545,57 @@ front_header(t('order_info'));
           <b><?= e(currency()) ?>0</b>
         </div>
       <?php endforeach; ?>
+      <?php foreach ($wheelItems as $item): ?>
+        <div class="review-row">
+          <div>
+            <strong>🎁 <?= e($item['name']) ?> × <?= (int)$item['qty'] ?></strong>
+            <small>Quà Mini Game · tặng kèm đơn</small>
+          </div>
+          <b><?= e(currency()) ?>0</b>
+        </div>
+      <?php endforeach; ?>
+      <?php foreach ($wheelQuote['prizes'] as $prize): ?>
+        <?php foreach ($prize['gifts'] as $gift): ?>
+          <div class="review-row">
+            <div>
+              <strong>🎁 <?= e($gift['title']) ?> × <?= (int)$gift['qty'] ?></strong>
+              <small>Quà Mini Game · cửa hàng xác nhận khi nhận đơn</small>
+            </div>
+            <b><?= e(currency()) ?>0</b>
+          </div>
+        <?php endforeach; ?>
+      <?php endforeach; ?>
     </details>
     <div class="review-totals">
-      <div><span><?= e(t('subtotal')) ?></span><strong><?= e(currency()) ?><?= money($checkoutSubtotal) ?></strong></div><?php $promoDiscount = (float)($coupon['promo_discount'] ?? $coupon['discount']); /* VOUCHER-TEMP: tách dòng ưu đãi và dòng mã giảm giá */ ?><?php if ($promoDiscount > 0): ?><div class="discount-line"><span><?= e(t('coupon_discount')) ?> · <?= e($coupon['code']) ?></span><strong>-<?= e(currency()) ?><?= money($promoDiscount) ?></strong></div><?php endif; ?><?= function_exists('voucher_summary_lines') ? voucher_summary_lines($coupon) : '' ?><?php if ($gameCash['discount'] > 0): ?><div class="discount-line"><span>Quà Mini Game (<?= count($gameCash['codes']) ?> mã) · <?= e(implode(', ', $gameCash['codes'])) ?></span><strong>-<?= e(currency()) ?><?= money($gameCash['discount']) ?></strong></div><?php endif; ?><div class="review-total"><span><?= e(t('total')) ?></span><strong><?= e(currency()) ?><?= money($checkoutTotal) ?></strong></div>
+      <div><span><?= e(t('subtotal')) ?></span><strong><?= e(currency()) ?><?= money($checkoutSubtotal) ?></strong></div><?php $promoDiscount = (float)($coupon['promo_discount'] ?? $coupon['discount']); /* VOUCHER-TEMP: tách dòng ưu đãi và dòng mã giảm giá */ ?><?php if ($promoDiscount > 0): ?><div class="discount-line"><span><?= e(t('coupon_discount')) ?> · <?= e($coupon['code']) ?></span><strong>-<?= e(currency()) ?><?= money($promoDiscount) ?></strong></div><?php endif; ?><?= function_exists('voucher_summary_lines') ? voucher_summary_lines($coupon) : '' ?><?php if ($gameCash['discount'] > 0): ?><div class="discount-line"><span>Quà Mini Game (<?= count($gameCash['codes']) ?> mã) · <?= e(implode(', ', $gameCash['codes'])) ?></span><strong>-<?= e(currency()) ?><?= money($gameCash['discount']) ?></strong></div><?php endif; ?><?php if ($wheelQuote['discount'] > 0): ?><div class="discount-line"><span>Quà Mini Game</span><strong>-<?= e(currency()) ?><?= money($wheelQuote['discount']) ?></strong></div><?php endif; ?><div class="review-total"><span><?= e(t('total')) ?></span><strong><?= e(currency()) ?><?= money($checkoutTotal) ?></strong></div>
     </div>
   </aside>
 </div>
 
 <!-- Dialog Mua 10ly nước được chơi game: chỉ khi khách chọn "Mua 10 nhận lượt rút thưởng" và đủ 10 ly -->
-<?php if ($gameSession) require_once __DIR__ . '/minigame/minigame_dialog.php'; ?>
-<?php if ($gameSession && (int)$gameSession['granted_chances'] > 0): ?>
+<?php
+if ($wheel) {
+  require_once __DIR__ . '/minigame/wheel_dialog.php';
+} elseif (!$wheelOn && $gameSession) {
+  require_once __DIR__ . '/minigame/minigame_dialog.php';
+}
+?>
+<?php if ($wheel || (!$wheelOn && $gameSession && (int)$gameSession['granted_chances'] > 0)): ?>
   <script>
     // The header "Mini Game" button sends the customer here with #play: open the game popup right away.
+    // #spin comes from the cart's "Điền thông tin đặt hàng" button: open it only when a play is still unused.
     window.addEventListener('DOMContentLoaded', function() {
-      if (location.hash !== '#play' || typeof window.openMinigameModal !== 'function') return;
+      const wanted = location.hash === '#play' || (location.hash === '#spin' && <?= $gameRemaining > 0 ? 'true' : 'false' ?>);
+      if (!wanted || typeof window.openMinigameModal !== 'function') return;
       history.replaceState(null, '', location.pathname + location.search);
       window.openMinigameModal();
     });
   </script>
 <?php endif; ?>
-<?php if ($gameSession): ?>
+<?php if ($wheel || $gameSession): ?>
   <!-- Submitting with unplayed chances asks first: they are forfeited, not kept for later. -->
   <dialog id="gameForfeitModal" class="kyuc-confirm">
-    <h3><?= str_replace('%N%', '<b data-forfeit-count>' . hcgs_remaining($gameSession) . '</b>', e(hcgs_text('forfeit_title', ['n' => '%N%']))) ?></h3>
+    <h3><?= str_replace('%N%', '<b data-forfeit-count>' . $gameRemaining . '</b>', e(hcgs_text('forfeit_title', ['n' => '%N%']))) ?></h3>
     <p><?= e(hcgs_text('forfeit_body')) ?></p>
     <div class="kyuc-confirm-actions">
       <button type="button" class="btn primary checkout-game-btn" data-forfeit-play>
