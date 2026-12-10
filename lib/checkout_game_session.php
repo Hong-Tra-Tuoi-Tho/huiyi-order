@@ -125,7 +125,7 @@ function hcgs_current_for(string $groupId, bool $touch = false): ?array
 function hcgs_locked(): ?array
 {
     // A paused campaign invalidates draw checkout, so the cart must stay editable to avoid a cart/checkout loop.
-    if (!minigame_enabled()) return null;
+    if (!flip_game_enabled()) return null;
     try {
         // Only an open session locks the cart: once the time runs out the customer can order again (won prizes still apply, see hcgs_prize_row).
         $row = hcgs_current();
@@ -228,7 +228,7 @@ function hcgs_record_play_locked(string $token, string $couponCode): void
 function hcgs_grow_group_session(string $groupId, int $drinkQty, int $chances): void
 {
     $id = hcgs_session_id();
-    if ($id === '') return;
+    if ($id === '' || !flip_game_enabled()) return;
     $pdo = db();
     if ($pdo->inTransaction()) return;
     $st = $pdo->prepare('SELECT wallet_token FROM checkout_game_sessions WHERE id=?');

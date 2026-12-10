@@ -116,13 +116,16 @@
     street.focus();
   }
 
+  // Ô đã chọn xong thì chữ trong ô là tên đã chọn: không dùng nó để lọc, mở lại phải thấy đủ danh sách.
   function showProvinces() {
-    render(provList, provinces.filter(function (p) { return matches(p, provInput.value); }), pickProvince);
+    var query = provCode.value ? '' : provInput.value;
+    render(provList, provinces.filter(function (p) { return matches(p, query); }), pickProvince);
   }
 
   function showWards() {
     if (!currentProv) return;
-    render(wardList, currentProv.wards.filter(function (w) { return matches(w, wardInput.value); }), pickWard);
+    var query = wardCode.value ? '' : wardInput.value;
+    render(wardList, currentProv.wards.filter(function (w) { return matches(w, query); }), pickWard);
   }
 
   provInput.addEventListener('focus', showProvinces);
@@ -158,6 +161,14 @@
         }
       }
     });
+  });
+
+  [[provInput, showProvinces], [wardInput, showWards]].forEach(function (pair) {
+    // Bôi đen sẵn tên đang chọn để gõ là thay luôn; bấm lại vào ô đang focus cũng mở danh sách.
+    pair[0].addEventListener('focus', function () {
+      setTimeout(function () { pair[0].select(); }, 0);
+    });
+    pair[0].addEventListener('click', pair[1]);
   });
 
   street.addEventListener('input', composeAddress);

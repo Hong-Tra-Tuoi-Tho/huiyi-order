@@ -190,7 +190,7 @@ function hymg_request(string $action,array $data=[]): array {
             if(!hash_equals($row['board_id'],$id))hymg_fail('board_changed');
             if($row['awarded_at']!==null)$event='replayed';
             else{
-                if(!minigame_enabled())hymg_fail('campaign_disabled',403);
+                if(!flip_game_enabled())hymg_fail('campaign_disabled',403);
                 if(!hymg_board_ready($board))hymg_fail('rewards_unavailable',403);
                 if($balance<1)hymg_fail('no_chances',403);
                 if($board['completed_at']===null||count($board['matched'])!==12||count(array_unique($board['matched']))!==12)hymg_fail('matching_incomplete');
@@ -210,7 +210,7 @@ function hymg_request(string $action,array $data=[]): array {
             $id=hymg_board_id($data);
             if(!$row)hymg_fail('board_missing');
             if(!hash_equals($row['board_id'],$id))hymg_fail('board_changed');
-            if(!minigame_enabled())hymg_fail('campaign_disabled',403);
+            if(!flip_game_enabled())hymg_fail('campaign_disabled',403);
             if(!hymg_share_offer($row,$board))hymg_fail('share_unavailable');
             $pool = [hymg_share_prize($board['reward_pool'])];
             $pdo->prepare('UPDATE game_wallets SET available_chances=available_chances+1,total_earned=total_earned+1 WHERE wallet_token=?')->execute([$token]);
@@ -219,7 +219,7 @@ function hymg_request(string $action,array $data=[]): array {
             $board = hymg_create_board($token, true, $pool);
             $row = ['board_id' => $board['id'], 'awarded_at' => null];
         }else{
-            if(!minigame_enabled())hymg_fail('campaign_disabled',403);
+            if(!flip_game_enabled())hymg_fail('campaign_disabled',403);
             if(($action==='next'||!$board)?!hgr_ready():!hymg_board_ready($board))hymg_fail('rewards_unavailable',403);
             if($balance<1)hymg_fail('no_chances',403);
             if($action==='start'){

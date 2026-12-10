@@ -105,6 +105,7 @@ if (is_string($flash) && $flash !== '') {
 }
 
 $vouchers = $ready ? voucher_admin_list() : [];
+$voucherChildren = $ready ? voucher_admin_children_by_parent(array_column($vouchers, 'id')) : [];
 $enabled = voucher_enabled();
 
 // Giá trị mặc định của form: bắt đầu bây giờ, kết thúc sau 30 ngày (giờ của shop).
@@ -113,16 +114,16 @@ $defaultStart = $old['start_at'] ?? $now->format('Y-m-d\TH:i');
 $defaultEnd = $old['end_at'] ?? $now->modify('+30 days')->format('Y-m-d\TH:i');
 $val = fn(string $key, string $default = '') => e(is_string($old[$key] ?? null) ? $old[$key] : $default);
 
-$statusLabels = ['draft' => 'Nháp', 'running' => 'Đang chạy', 'paused' => 'Tạm dừng'];
+$statusLabels = ['running' => 'Đang chạy', 'paused' => 'Tạm dừng'];
 $types = voucher_types();
 $rewardKinds = voucher_reward_kinds();
 // Nhãn và đơn vị của ô "giá trị" theo loại voucher (chỉ dùng cho giao diện).
 $typeUi = [
     'percent' => ['label' => 'Phần trăm giảm', 'unit' => '%'],
-    'fixed' => ['label' => 'Số tiền giảm', 'unit' => currency()],
-    'discount_item' => ['label' => 'Phần trăm giảm', 'unit' => '%'],
+    'fixed' => ['label' => 'Giá trị', 'unit' => currency()],
+    'discount_item' => ['label' => 'Giá trị', 'unit' => currency()],
     'combo_price' => ['label' => 'Giá cố định cho cả nhóm', 'unit' => currency()],
-    'freeship' => ['label' => 'Khoảng cách tối đa', 'unit' => 'km'],
+    'freeship' => ['label' => 'Giá trị', 'unit' => currency()],
 ];
 $offsetMinutes = (int)((new DateTimeImmutable('now'))->getOffset() / 60);
 $offsetHours = intdiv(abs($offsetMinutes), 60);
@@ -131,7 +132,7 @@ $timezoneLabel = date_default_timezone_get() . ' (UTC' . ($offsetMinutes < 0 ? '
 // Thông tin chỉ dùng cho giao diện thẻ phần thưởng: biểu tượng, đơn vị, mô tả ngắn theo loại.
 $rewardUiMeta = [
     'cheapest_free' => ['icon' => '🏷️', 'unit' => 'ly', 'title' => 'Miễn phí ly giá thấp nhất', 'note' => 'Cứ X ly trả tiền thì ly giá thấp nhất tiếp theo được miễn phí (vd Mua 4 tặng 1: 5 ly trả tiền 4 ly). Chỉ tính ly nước, miễn giá ly gốc.'],
-    'gift_drink' => ['icon' => '🥤', 'unit' => 'ly', 'title' => 'Tặng nước', 'note' => 'Món quà được thêm vào đơn với giá 0đ. "Cố định một món": tặng đúng món đã chọn. "Khách chọn": khách chọn món trong danh sách ngay ở giỏ hàng.'],
+    'gift_drink' => ['icon' => '🥤', 'unit' => 'ly', 'title' => 'Tặng nước', 'note' => 'Món quà được thêm vào đơn với giá 0đ. "Cố định món đã chọn": tặng đúng món đã chọn. "Khách tự chọn": khách chọn món trong danh sách ngay ở giỏ hàng.'],
     'gift_topping' => ['icon' => '🧋', 'unit' => 'topping', 'title' => 'Tặng topping', 'note' => 'Topping được thêm vào đơn với giá 0đ, cùng hai cách tặng như "Tặng nước".'],
     'game_chance' => ['icon' => '🎮', 'unit' => 'lượt', 'title' => 'Tặng lượt chơi mini-game', 'note' => 'Cộng lượt chơi mini-game vào ví của khách.'],
     'pickup_gift' => ['icon' => '🎁', 'unit' => 'phần quà', 'title' => 'Quà nhận tại quán', 'note' => 'Khách đến quán nhận quà. Quà hiện ở trang đơn hàng; nhân viên bấm "Đã phát quà" ở trang chi tiết đơn của admin.'],
@@ -144,7 +145,7 @@ foreach ($rewardKinds as $key => $meta) {
 // Ô chọn "Loại voucher": chỉ loại đã active (IT đã bật), gom theo nhóm, giữ thứ tự.
 $typeGroups = [];
 foreach (voucher_types() as $key => $meta) {
-    if ($meta['status'] !== 'active') {
+    if ($meta['status'] !== 'active' && !$meta['creatable']) {
         continue;
     }
     $typeGroups[$meta['group_label']][$key] = $meta;
@@ -292,15 +293,36 @@ admin_header('Mã giảm giá');
                 <div class="alert danger" role="alert"><?= e($error) ?></div>
             <?php endif; ?>
 
-            <div class="v-f">
-                <label class="v-label" for="v-code">Mã voucher<?= $req ?></label>
-                <span class="v-code-row">
-                    <span class="v-icon-field">
-                        <?= $icon('tag') ?>
-                        <input name="code" id="v-code" value="<?= $val('code') ?>" required minlength="3" maxlength="50" pattern="[A-Za-z0-9_\-]{3,50}" placeholder="VD: HONGTRA10" autocomplete="off">
+            <div class="v-code-line">
+                <div class="v-f">
+                    <label class="v-label" for="v-code">Mã voucher<?= $req ?></label>
+                    <span class="v-code-row">
+                        <span class="v-icon-field">
+                            <?= $icon('tag') ?>
+                            <input name="code" id="v-code" value="<?= $val('code') ?>" required minlength="3" maxlength="50" pattern="[A-Za-z0-9_\-]{3,50}" placeholder="VD: HONGTRA10" autocomplete="off">
+                        </span>
+                        <button type="button" class="btn v-gen-btn" id="v-code-gen" title="Tạo mã ngẫu nhiên"><?= $icon('wand', 16) ?> Tạo mã</button>
                     </span>
-                    <button type="button" class="btn v-gen-btn" id="v-code-gen" title="Tạo mã ngẫu nhiên"><?= $icon('wand', 16) ?> Tạo mã</button>
-                </span>
+                </div>
+                <div class="v-activate">
+                    <label class="v-switch">
+                        <input type="checkbox" role="switch" name="status" value="running" aria-labelledby="v-activate-label" <?= ($old['status'] ?? '') === 'running' ? 'checked' : '' ?>>
+                        <span class="v-switch-track" aria-hidden="true"></span>
+                    </label>
+                    <span id="v-activate-label">Kích hoạt ngay</span>
+                </div>
+            </div>
+
+            <div class="v-card">
+                <div class="v-card-title"><?= $icon('file') ?> Mô tả mã (không bắt buộc)</div>
+                <div class="v-descriptions">
+                    <?php foreach (['vi' => 'Tiếng Việt', 'en' => 'Tiếng Anh', 'zh' => 'Tiếng Trung (phồn thể)'] as $descriptionLang => $descriptionLabel): ?>
+                        <label class="v-f">
+                            <?= e($descriptionLabel) ?>
+                            <textarea name="description_<?= $descriptionLang ?>" rows="3" maxlength="500"><?= $val('description_' . $descriptionLang) ?></textarea>
+                        </label>
+                    <?php endforeach; ?>
+                </div>
             </div>
 
             <div class="v-cols">
@@ -308,26 +330,35 @@ admin_header('Mã giảm giá');
                 <div class="v-card">
                     <div class="v-card-title"><?= $icon('ticket') ?> Thông tin ưu đãi</div>
 
-                    <div class="v-f">
-                        <label class="v-label" for="v-type">Loại voucher<?= $req ?></label>
-                        <span class="v-icon-field">
-                            <?= $icon('percent') ?>
-                            <select name="type" id="v-type">
-                                <?php foreach ($typeGroups as $groupLabel => $groupTypes): ?>
-                                    <optgroup label="<?= e($groupLabel) ?>">
-                                        <?php foreach ($groupTypes as $key => $meta): ?>
-                                            <option value="<?= e($key) ?>"
-                                                data-value-label="<?= e($typeUi[$key]['label'] ?? 'Giá trị') ?>"
-                                                data-unit="<?= e($typeUi[$key]['unit'] ?? '') ?>"
-                                                data-ready="<?= $meta['ready'] ? '1' : '0' ?>"
-                                                <?= ($old['type'] ?? 'percent') === $key ? 'selected' : '' ?>>
-                                                <?= e($meta['label']) ?>
-                                            </option>
-                                        <?php endforeach; ?>
-                                    </optgroup>
-                                <?php endforeach; ?>
-                            </select>
-                        </span>
+                    <div class="v-type-row">
+                        <div class="v-f">
+                            <label class="v-label" for="v-type">Loại voucher<?= $req ?></label>
+                            <span class="v-icon-field">
+                                <?= $icon('percent') ?>
+                                <select name="type" id="v-type">
+                                    <?php foreach ($typeGroups as $groupLabel => $groupTypes): ?>
+                                        <optgroup label="<?= e($groupLabel) ?>">
+                                            <?php foreach ($groupTypes as $key => $meta): ?>
+                                                <option value="<?= e($key) ?>"
+                                                    data-value-label="<?= e($typeUi[$key]['label'] ?? 'Giá trị') ?>"
+                                                    data-unit="<?= e($typeUi[$key]['unit'] ?? '') ?>"
+                                                    data-ready="<?= $meta['ready'] ? '1' : '0' ?>"
+                                                    <?= ($old['type'] ?? 'percent') === $key ? 'selected' : '' ?>>
+                                                    <?= e($meta['label']) ?>
+                                                </option>
+                                            <?php endforeach; ?>
+                                        </optgroup>
+                                    <?php endforeach; ?>
+                                </select>
+                            </span>
+                        </div>
+
+                        <label class="v-f" data-types="buy_x_get_y"><span class="v-label-text">Số lượng món (X)<?= $req ?></span>
+                            <span class="v-input-unit">
+                                <input name="config_buy_qty" type="number" min="1" step="1" value="<?= $val('config_buy_qty', '4') ?>">
+                                <em>ly</em>
+                            </span>
+                        </label>
                     </div>
 
                     <div class="v-pair">
@@ -352,25 +383,11 @@ admin_header('Mã giảm giá');
                                 <em>món</em>
                             </span>
                         </label>
-
-                        <label class="v-f" data-types="buy_x_get_y"><span class="v-label-text">Số món cần mua (X)<?= $req ?></span>
-                            <span class="v-input-unit">
-                                <input name="config_buy_qty" type="number" min="1" step="1" value="<?= $val('config_buy_qty', '4') ?>">
-                                <em>ly</em>
-                            </span>
-                        </label>
-
-                        <label class="v-f" data-types="freeship">Giảm ship tối đa
-                            <span class="v-input-unit">
-                                <input name="config_max_ship_discount" type="number" min="1" step="1" value="<?= $val('config_max_ship_discount') ?>" placeholder="Miễn toàn bộ phí ship">
-                                <em><?= e(currency()) ?></em>
-                            </span>
-                        </label>
                     </div>
 
                     <div class="v-warn" id="v-warn" role="note" hidden>⚠ Chưa được hỗ trợ tại checkout</div>
 
-                    <label class="v-f" data-types="discount_item combo_price">Món áp dụng
+                    <label class="v-f" data-types="combo_price">Món áp dụng
                         <select name="product_ids[]" multiple size="6" data-placeholder="Tìm và chọn món...">
                             <?php foreach ($options['products'] as $p): ?>
                                 <option value="<?= (int)$p['id'] ?>" <?= in_array((string)$p['id'], (array)($old['product_ids'] ?? []), true) ? 'selected' : '' ?>><?= e($p['name']) ?></option>
@@ -378,7 +395,7 @@ admin_header('Mã giảm giá');
                         </select>
                     </label>
 
-                    <label class="v-f" data-types="discount_item combo_price">Danh mục áp dụng
+                    <label class="v-f" data-types="combo_price">Danh mục áp dụng
                         <select name="category_ids[]" multiple size="5" data-placeholder="Tìm và chọn danh mục...">
                             <?php foreach ($options['categories'] as $c): ?>
                                 <option value="<?= (int)$c['id'] ?>" <?= in_array((string)$c['id'], (array)($old['category_ids'] ?? []), true) ? 'selected' : '' ?>><?= e($c['name']) ?></option>
@@ -386,7 +403,7 @@ admin_header('Mã giảm giá');
                         </select>
                     </label>
 
-                    <p class="field-hint" data-types="discount_item combo_price">Đồng giá: để trống món và danh mục nghĩa là áp dụng cho mọi đồ uống. Giảm theo món / danh mục thì bắt buộc chọn.</p>
+                    <p class="field-hint" data-types="combo_price">Đồng giá: để trống món và danh mục nghĩa là áp dụng cho mọi đồ uống. Giảm theo món / danh mục thì bắt buộc chọn.</p>
 
                     <hr class="v-divider">
 
@@ -574,15 +591,14 @@ admin_header('Mã giảm giá');
                             <div class="v-r-field" data-kinds="gift_drink gift_topping">
                                 <label class="v-r-label">Cách tặng
                                     <select name="rewards[__i__][mode]">
-                                        <option value="fixed">Cố định một món</option>
-                                        <option value="choose">Khách chọn</option>
+                                        <option value="fixed">Cố định món đã chọn</option>
+                                        <option value="choose">Khách tự chọn</option>
                                     </select>
                                 </label>
-                                <small class="v-r-help" data-role="mode-help"></small>
                             </div>
 
                             <div class="v-r-field" data-kinds="gift_drink">
-                                <span class="v-r-label">Món nước tặng <span class="v-r-hint" data-role="pick-hint"></span></span>
+                                <span class="v-r-label">Món tặng <span class="v-r-hint" data-role="pick-hint"></span></span>
                                 <select name="rewards[__i__][product_ids][]" multiple size="5" data-placeholder="Tìm và chọn món...">
                                     <?php foreach ($options['products'] as $p): ?>
                                         <option value="<?= (int)$p['id'] ?>"><?= e($p['name']) ?></option>
@@ -627,21 +643,6 @@ admin_header('Mã giảm giá');
                     </div>
                 </div>
             </template>
-
-            <div class="v-status">
-                <span class="v-status-icon"><?= $icon('power') ?></span>
-                <div class="v-status-text">
-                    <strong>Trạng thái ban đầu</strong>
-                    <span id="v-status-hint"></span>
-                </div>
-                <span class="v-icon-field v-status-select">
-                    <?= $icon('file', 16) ?>
-                    <select name="status" id="v-status" aria-label="Trạng thái ban đầu">
-                        <option value="draft" <?= ($old['status'] ?? 'draft') === 'draft' ? 'selected' : '' ?>>Bản nháp</option>
-                        <option value="running" <?= ($old['status'] ?? '') === 'running' ? 'selected' : '' ?>>Chạy ngay</option>
-                    </select>
-                </span>
-            </div>
 
             <footer class="v-modal-foot">
                 <button type="button" class="btn" data-v-close>Hủy</button>
@@ -727,7 +728,16 @@ admin_header('Mã giảm giá');
                         }
                         ?>
                         <tr>
-                            <td><code><?= e($v['code']) ?></code></td>
+                            <td><code><?= e($v['code']) ?></code>
+                                <?php if (!empty($voucherChildren[(int)$v['id']])): ?>
+                                    <details class="v-child-codes">
+                                        <summary><?= count($voucherChildren[(int)$v['id']]) ?> mã con</summary>
+                                        <ul><?php foreach ($voucherChildren[(int)$v['id']] as $child): ?>
+                                            <li><code><?= e($child['code']) ?></code> · <?= e($statusLabels[$child['status']] ?? $child['status']) ?> · <?= (int)$child['used_count'] ?>/<?= $child['total_quota'] === null ? '∞' : (int)$child['total_quota'] ?></li>
+                                        <?php endforeach; ?></ul>
+                                    </details>
+                                <?php endif; ?>
+                            </td>
                             <td>
                                 <strong><?= e($types[$v['type']]['label'] ?? $v['type']) ?></strong><br>
                                 <?= e(voucher_admin_summary($v, $rewardsByVoucher[(int)$v['id']] ?? [])) ?>
@@ -759,7 +769,7 @@ admin_header('Mã giảm giá');
                                         <button class="btn" type="submit"><?= $v['status'] === 'running' ? 'Tạm dừng' : 'Bật' ?></button>
                                     </form>
                                     <?php $canDelete = $v['status'] !== 'running' || (int)$v['is_ended']; ?>
-                                    <?php /* Chỉ xóa được khi Tạm dừng / Nháp / đã hết hạn (server cũng chặn). Mã đã dùng vẫn xóa được: lịch sử đơn đọc từ bản chụp trong voucher_uses. */ ?>
+                                    <?php /* Chỉ xóa được khi Tạm dừng / đã hết hạn và chưa có mã con. */ ?>
                                     <form method="post" data-v-delete="<?= e($v['code']) ?>" data-v-assigned="<?= (int)$v['assigned_unused_count'] ?>" data-v-orders="<?= (int)$v['order_use_count'] ?>">
                                         <?= csrf_field() ?>
                                         <input type="hidden" name="action" value="delete">
@@ -1007,12 +1017,14 @@ admin_header('Mã giảm giá');
     .v-ac-list li { padding: 6px 10px; cursor: pointer; }
     .v-ac-list li:hover, .v-ac-list li.is-active { background: #eef2ff; }
     .v-ac-list li.is-empty { color: #888; cursor: default; }
+    .v-ac-list li.is-selected { background: #fdecec; font-weight: 600; }
+    .v-ac-list li.is-selected::after { content: "✓"; float: right; color: #c62832; }
 
     /* Form tạo mã dạng thẻ */
     .v-form { display: grid; gap: 16px; }
     .v-card { background: #fff; border: 1px solid #e3e6ee; border-radius: 12px; padding: 16px; display: grid; gap: 14px; align-content: start; min-width: 0; }
     .v-card-title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; color: #24272c; }
-    .v-card-title .v-svg, .v-modal-icon, .v-status-icon { color: #c62832; }
+    .v-card-title .v-svg, .v-modal-icon { color: #c62832; }
     .v-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
     .v-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; align-items: start; }
     .v-divider { border: 0; border-top: 1px solid #eceef2; margin: 4px 0; }
@@ -1128,17 +1140,23 @@ admin_header('Mã giảm giá');
     .v-note { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: #6b7288; font-size: 13px; }
     .v-note .v-svg { flex: none; margin-top: 2px; }
 
-    /* Trạng thái ban đầu */
-    .v-status { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: #f7f8fa; border-radius: 12px; }
-    .v-status-text { flex: 1; display: grid; gap: 2px; min-width: 0; }
-    .v-status-text span { color: #6b7288; font-size: 13px; }
-    .v-status-select { width: 170px; flex: none; }
+    /* Mã voucher + công tắc "Kích hoạt ngay" cùng một hàng; công tắc cao bằng ô nhập */
+    .v-code-line { display: flex; align-items: flex-end; gap: 16px; }
+    .v-code-line > .v-f { flex: 1; }
+    .v-activate { display: flex; flex: none; align-items: center; gap: 8px; min-height: 46px; font-weight: 600; font-size: 14px; }
+    /* Ô chọn loại + ô "Số lượng món (X)" cùng một hàng */
+    .v-type-row { display: flex; align-items: flex-end; gap: 12px; }
+    .v-type-row > div.v-f { flex: 1; }
+    .v-type-row > label.v-f { flex: none; width: 160px; }
+    .v-descriptions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .v-f textarea { width: 100%; box-sizing: border-box; margin: 0; border-radius: 10px; resize: vertical; }
 
     @media (max-width: 760px) {
         .v-cols { grid-template-columns: minmax(0, 1fr); }
         .v-modal .v-form { padding: 16px 16px 0; }
-        .v-status { flex-wrap: wrap; }
-        .v-status-select { width: 100%; }
+        .v-code-line { flex-wrap: wrap; }
+        .v-code-line > .v-f { flex-basis: 100%; }
+        .v-descriptions { grid-template-columns: minmax(0, 1fr); }
     }
     .v-f { display: flex; flex-direction: column; gap: 8px; min-width: 0; color: #5b6277; font-weight: 600; font-size: 14px; }
     .v-label { color: #5b6277; font-weight: 600; font-size: 14px; }
@@ -1292,23 +1310,9 @@ admin_header('Mã giảm giá');
         select.parentNode.insertBefore(box, select.nextSibling);
 
         var active = -1;
-        // Giới hạn số mục được chọn: select.dataset.acMax = '1' thì chọn mục mới sẽ thay mục cũ.
-        function maxSelected() {
-            var max = parseInt(select.dataset.acMax || '0', 10);
-            return max > 0 ? max : 0;
-        }
         function selectedOptions() {
             return Array.prototype.filter.call(select.options, function (option) { return option.selected; });
         }
-        // Gọi lại khi giới hạn đổi: bỏ bớt mục thừa, giữ các mục chọn đầu tiên.
-        select._acRefresh = function () {
-            var max = maxSelected();
-            if (max > 0) {
-                selectedOptions().slice(max).forEach(function (option) { option.selected = false; });
-            }
-            renderChips();
-            renderList();
-        };
         function plain(text) {
             return text.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd').toLowerCase();
         }
@@ -1333,13 +1337,14 @@ admin_header('Mã giảm giá');
         function matches() {
             var query = plain(input.value.trim());
             return Array.prototype.filter.call(select.options, function (option) {
-                return !option.selected && (query === '' || plain(option.text).indexOf(query) !== -1);
-            }).slice(0, 30);
+                return query === '' || plain(option.text).indexOf(query) !== -1;
+            });
         }
         function renderList() {
             var found = matches();
+            var scrollTop = list.scrollTop;
             list.innerHTML = '';
-            active = found.length ? 0 : -1;
+            active = found.length ? Math.min(Math.max(active, 0), found.length - 1) : -1;
             if (!found.length) {
                 var empty = document.createElement('li');
                 empty.className = 'is-empty';
@@ -1349,22 +1354,18 @@ admin_header('Mã giảm giá');
             found.forEach(function (option, index) {
                 var item = document.createElement('li');
                 item.textContent = option.text;
-                if (index === active) item.className = 'is-active';
+                if (index === active) item.classList.add('is-active');
+                if (option.selected) item.classList.add('is-selected');
+                item.setAttribute('aria-selected', option.selected ? 'true' : 'false');
                 item.addEventListener('mousedown', function (event) { event.preventDefault(); pick(option); });
                 list.appendChild(item);
             });
             list.dataset.count = String(found.length);
             list._options = found;
+            list.scrollTop = scrollTop;
         }
         function pick(option) {
-            var max = maxSelected();
-            if (max > 0) {
-                var current = selectedOptions();
-                // Đủ số lượng cho phép thì bỏ mục cũ nhất để nhường chỗ (với max = 1 là thay thế).
-                while (current.length >= max) { current.shift().selected = false; }
-            }
-            option.selected = true;
-            input.value = '';
+            option.selected = !option.selected;
             renderChips();
             renderList();
             input.focus();
@@ -1448,8 +1449,14 @@ admin_header('Mã giảm giá');
         var quota = document.getElementById('v-quota');
         var quotaMode = document.getElementById('v-quota-mode');
         var quotaBox = document.getElementById('v-quota-box');
+        var quotaAudience = document.getElementById('v-audience');
         function applyQuota() {
-            var limited = quotaMode.value === 'limited';
+            var assigned = quotaAudience && quotaAudience.value === 'assigned';
+            if (assigned) {
+                quotaMode.value = 'unlimited';
+            }
+            quotaMode.disabled = assigned;
+            var limited = !assigned && quotaMode.value === 'limited';
             quotaBox.hidden = !limited;
             quota.disabled = !limited;
             quota.required = limited;
@@ -1464,6 +1471,9 @@ admin_header('Mã giảm giá');
                 quota.focus();
             }
         });
+        if (quotaAudience) {
+            quotaAudience.addEventListener('change', applyQuota);
+        }
         applyQuota();
 
         // 4. Đơn tối thiểu: chọn mức có sẵn hoặc "Tùy chọn...".
@@ -1524,12 +1534,6 @@ admin_header('Mã giảm giá');
         var audience = document.getElementById('v-audience');
         var perUser = document.getElementById('v-per-user');
         var savedPerUser = perUser.value || '1';
-        var statusSelect = document.getElementById('v-status');
-        var statusHint = document.getElementById('v-status-hint');
-        var statusTexts = {
-            draft: 'Voucher chưa thể sử dụng khi ở trạng thái nháp.',
-            running: 'Voucher dùng được ngay khi đến giờ bắt đầu.'
-        };
         function render() {
             var everyone = audience.value === 'all';
             if (everyone && !perUser.disabled) {
@@ -1539,9 +1543,7 @@ admin_header('Mã giảm giá');
             } else if (!everyone && perUser.disabled) {
                 perUser.disabled = false;
                 perUser.value = savedPerUser;
-            }
-            statusHint.textContent = statusTexts[statusSelect.value] || '';
-        }
+            }        }
         form.addEventListener('input', render);
 
         // 7. Hộp thoại: nút "+ Tạo mã giảm giá" mở, × / Hủy đóng. Lưu lỗi thì trang tải lại và tự mở kèm dữ liệu cũ.
@@ -1721,6 +1723,12 @@ admin_header('Mã giảm giá');
         function refreshCount() {
             if (box.hidden) return;
             clearTimeout(timer);
+            if (rows().length === 0) {
+                requestId++;
+                countEl.classList.remove('is-error');
+                countEl.textContent = 'Mã không phát cho tài khoản nào.';
+                return;
+            }
             timer = setTimeout(function () {
                 var data = new FormData(form);
                 data.set('action', 'grant_preview');
@@ -1767,7 +1775,7 @@ admin_header('Mã giảm giá');
         document.getElementById('v-start').addEventListener('change', refreshCount);
 
         if (Object.keys(ui.fields).length === 0) {
-            // Danh mục trống / đã ẩn hết: không thêm được dòng điều kiện (phát cho mọi tài khoản).
+            // Danh mục trống / đã ẩn hết: không thêm được dòng điều kiện (không phát cho tài khoản nào).
             addButton.disabled = true;
             addButton.title = 'Chưa có điều kiện nào đang hiện trong Danh mục điều kiện nhận mã.';
         } else {
@@ -1955,7 +1963,6 @@ admin_header('Mã giảm giá');
             var modeSelect = row.querySelector('select[name$="[mode]"]');
             var mode = modeSelect ? modeSelect.value : 'fixed';
             var isGift = kind === 'gift_drink' || kind === 'gift_topping';
-            var noun = kind === 'gift_topping' ? 'topping' : 'món';
 
             part(row, 'icon').textContent = meta.icon || '🎁';
             var subtitle = meta.title || '';
@@ -1969,16 +1976,11 @@ admin_header('Mã giảm giá');
             note.style.display = meta.note ? '' : 'none';
 
             var qty = quantity(row);
-            var help = part(row, 'mode-help');
-            if (help) help.textContent = mode === 'fixed' ? 'Tặng đúng ' + qty + ' ' + noun + ' đã chọn.' : 'Khách chọn ' + qty + ' ' + noun + ' trong danh sách bên dưới.';
-
             row.querySelectorAll('select[multiple]').forEach(function (picker) {
                 var hint = picker.closest('.v-r-field').querySelector('[data-role="pick-hint"]');
                 if (!hint) return;
                 var chosen = Array.prototype.filter.call(picker.options, function (option) { return option.selected; }).length;
-                hint.textContent = mode === 'fixed'
-                    ? '· Chọn đúng ' + qty + ' ' + noun + ' (' + chosen + '/' + qty + ')'
-                    : '· Chọn ít nhất ' + qty + ' ' + noun + (chosen ? ' (đã chọn ' + chosen + ')' : '');
+                hint.textContent = '· Chọn ' + (mode === 'fixed' ? 'đúng ' : 'ít nhất ') + qty + ' món (đã chọn ' + chosen + ')';
             });
         }
 
@@ -1993,14 +1995,8 @@ admin_header('Mã giảm giá');
             updateHead(row);
         }
 
-        // "Cố định": chọn tối đa bằng số lượng tặng. "Khách chọn": danh sách không giới hạn (cần ít nhất bằng số lượng).
+        // Chọn món không bị giới hạn (như hệ mới): số món được kiểm tra khi lưu.
         function applyMode(row) {
-            var modeSelect = row.querySelector('select[name$="[mode]"]');
-            var limit = modeSelect && modeSelect.value === 'fixed' ? String(quantity(row)) : '';
-            row.querySelectorAll('select[multiple]').forEach(function (picker) {
-                picker.dataset.acMax = limit;
-                if (picker._acRefresh) picker._acRefresh();
-            });
             updateHead(row);
         }
 
