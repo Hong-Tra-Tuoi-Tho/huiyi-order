@@ -419,12 +419,12 @@ function voucher_types_reset(): void
 function voucher_reward_kinds(): array
 {
     return [
-        'gift_drink' => ['label' => 'Tặng nước', 'ready' => true],
-        'cheapest_free' => ['label' => 'Miễn phí ly giá thấp nhất trong giỏ', 'ready' => true],
-        'gift_topping' => ['label' => 'Tặng topping', 'ready' => true],
-        'game_chance' => ['label' => 'Tặng lượt chơi mini-game', 'ready' => false],
-        'pickup_gift' => ['label' => 'Quà nhận tại quán', 'ready' => true],
-        'voucher' => ['label' => 'Tặng voucher khác vào ví', 'ready' => true],
+        'gift_drink' => ['label' => atr('Tặng nước'), 'ready' => true],
+        'cheapest_free' => ['label' => atr('Miễn phí ly giá thấp nhất trong giỏ'), 'ready' => true],
+        'gift_topping' => ['label' => atr('Tặng topping'), 'ready' => true],
+        'game_chance' => ['label' => atr('Tặng lượt chơi mini-game'), 'ready' => false],
+        'pickup_gift' => ['label' => atr('Quà nhận tại quán'), 'ready' => true],
+        'voucher' => ['label' => atr('Tặng voucher khác vào ví'), 'ready' => true],
     ];
 }
 

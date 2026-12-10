@@ -292,30 +292,30 @@ function htk_validate_config(string $json): string
 {
     $data = json_decode($json, true);
     if (!is_array($data)) {
-        return 'Cấu hình không hợp lệ.';
+        return atr('Cấu hình không hợp lệ.');
     }
     $days = (int)($data['retention_days'] ?? 0);
     if ($days < 1 || $days > 3650) {
-        return 'Số ngày giữ log phải từ 1 đến 3650.';
+        return atr('Số ngày giữ log phải từ 1 đến 3650.');
     }
     $perMinute = (int)($data['max_events_per_device_per_min'] ?? 0);
     if ($perMinute < 1 || $perMinute > 10000) {
-        return 'Giới hạn event mỗi phút phải từ 1 đến 10000.';
+        return atr('Giới hạn event mỗi phút phải từ 1 đến 10000.');
     }
     $dedupe = (int)($data['dedupe_seconds'] ?? -1);
     if ($dedupe < 0 || $dedupe > 86400) {
-        return 'Số giây chống ghi lặp phải từ 0 đến 86400.';
+        return atr('Số giây chống ghi lặp phải từ 0 đến 86400.');
     }
     $warn = (int)($data['exit_warn_percent'] ?? 30);
     if ($warn < 0 || $warn > 100) {
-        return 'Ngưỡng cảnh báo tỷ lệ thoát phải từ 0 đến 100.';
+        return atr('Ngưỡng cảnh báo tỷ lệ thoát phải từ 0 đến 100.');
     }
     $refresh = (int)($data['live_refresh_seconds'] ?? 10);
     if ($refresh !== 0 && ($refresh < 5 || $refresh > 3600)) {
-        return 'Chu kỳ tự cập nhật phải là 0 (tắt) hoặc từ 5 đến 3600 giây.';
+        return atr('Chu kỳ tự cập nhật phải là 0 (tắt) hoặc từ 5 đến 3600 giây.');
     }
     if (!isset($data['rules']) || !is_array($data['rules'])) {
-        return 'Thiếu danh sách thao tác.';
+        return atr('Thiếu danh sách thao tác.');
     }
     $codes = [];
     $viewUrls = [];
@@ -325,39 +325,39 @@ function htk_validate_config(string $json): string
         $label = is_array($rule) ? trim((string)($rule['label'] ?? '')) : '';
         $name = '«' . $label . '»';
         if ($label === '' || mb_strlen($label) > 100) {
-            return 'Mỗi thao tác cần có mô tả (tối đa 100 ký tự).';
+            return atr('Mỗi thao tác cần có mô tả (tối đa 100 ký tự).');
         }
         $kind = (string)($rule['kind'] ?? '');
         $code = (string)($rule['code'] ?? '');
         $url = (string)($rule['url'] ?? '');
         if (!in_array($kind, ['view', 'click', 'minigame', 'order'], true) || preg_match('/^[A-Za-z0-9_]{1,32}$/', $code) !== 1 || isset($codes[$code])) {
-            return 'Thao tác ' . $name . ' không hợp lệ.';
+            return atr('Thao tác %s không hợp lệ.', $name);
         }
         $codes[$code] = true;
         if (isset($rule['dedupe_seconds']) && ((int)$rule['dedupe_seconds'] < 0 || (int)$rule['dedupe_seconds'] > 86400)) {
-            return 'Thao tác ' . $name . ': thời gian chống trùng phải từ 0 đến 86400 giây.';
+            return atr('Thao tác %s: thời gian chống trùng phải từ 0 đến 86400 giây.', $name);
         }
         if (preg_match('#^/[!-~]{0,63}$#', $url) !== 1 || $url === '') {
-            return 'Thao tác ' . $name . ': URL không hợp lệ.';
+            return atr('Thao tác %s: URL không hợp lệ.', $name);
         }
         if ($kind === 'click' && (trim((string)($rule['selector'] ?? '')) === '' || strlen((string)$rule['selector']) > 1000)) {
-            return 'Thao tác ' . $name . ': chưa chọn phần tử (hoặc danh sách phần tử dài quá 1000 ký tự).';
+            return atr('Thao tác %s: chưa chọn phần tử (hoặc danh sách phần tử dài quá 1000 ký tự).', $name);
         }
         if ($kind === 'order') {
             if ($hasOrder) {
-                return 'Chỉ cần một thao tác "Đặt hàng thành công".';
+                return atr('Chỉ cần một thao tác "Đặt hàng thành công".');
             }
             $hasOrder = true;
         }
         if ($kind === 'minigame') {
             if (isset($gameUrls[$url])) {
-                return 'Trang ' . $url . ' đã có thao tác "Chơi mini-game", mỗi trang chỉ cần một dòng.';
+                return atr('Trang %s đã có thao tác "Chơi mini-game", mỗi trang chỉ cần một dòng.', $url);
             }
             $gameUrls[$url] = true;
         }
         if ($kind === 'view') {
             if (isset($viewUrls[$url])) {
-                return 'Trang ' . $url . ' đã có thao tác xem trang khác, mỗi trang chỉ cần một dòng.';
+                return atr('Trang %s đã có thao tác xem trang khác, mỗi trang chỉ cần một dòng.', $url);
             }
             $viewUrls[$url] = true;
         }
@@ -365,7 +365,7 @@ function htk_validate_config(string $json): string
     foreach ((is_array($data['funnels'] ?? null) ? $data['funnels'] : []) as $funnel) {
         foreach ((is_array($funnel['steps'] ?? null) ? $funnel['steps'] : []) as $code) {
             if (!is_string($code) || !isset($codes[$code])) {
-                return 'Bước phễu trỏ tới thao tác không tồn tại.';
+                return atr('Bước phễu trỏ tới thao tác không tồn tại.');
             }
         }
     }

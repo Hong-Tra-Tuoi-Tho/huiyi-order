@@ -291,7 +291,7 @@ function front_header(string $title = ''): void
         <script src="<?= e(base_url('assets/js/promotion.js?v=19.9.7')) ?>"></script>
         <script src="<?= e(base_url('assets/js/voucher-box.js?v=4')) ?>"></script>
         <script src="<?= e(base_url('assets/js/game-entry.js?v=19.9.1')) ?>"></script>
-        <?php if (function_exists('htk_picker_active') && htk_picker_active()): ?><script src="<?= e(base_url('assets/js/tracking-picker.js?v=1.1.0')) ?>" defer></script>
+        <?php if (function_exists('htk_picker_active') && htk_picker_active()): ?><?= atr_script() ?><script src="<?= e(base_url('assets/js/tracking-picker.js?v=1.2.0')) ?>" defer></script>
         <?php elseif (function_exists('htk_enabled') && htk_enabled() && htk_current_page_code() !== ''): ?><script src="<?= e(base_url('assets/js/tracker.js?v=2.0.0')) ?>" data-config="<?= e(json_encode(htk_js_config(), JSON_UNESCAPED_SLASHES)) ?>" defer></script><?php endif; ?>
     </body>
 
@@ -381,7 +381,7 @@ function front_header(string $title = ''): void
             <script src="<?= e(base_url('assets/js/admin-shell.js?v=19.14.5')) ?>"></script>
             <script src="<?= e(base_url('assets/js/admin-tables.js?v=19.14.5')) ?>" defer></script><?php if (!admin_is_embed()) hqp_ui_config('admin'); ?>
             <?php /* Công cụ chọn phần tử: admin mở một trang admin với ?tracking_picker=1 từ cửa sổ cấu hình quyền thao tác (tab Danh mục quyền). */ ?>
-            <?php if (function_exists('htk_picker_active') && htk_picker_active()): ?><script src="<?= e(base_url('assets/js/tracking-picker.js?v=1.1.0')) ?>" defer></script><?php endif; ?>
+            <?php if (function_exists('htk_picker_active') && htk_picker_active()): ?><?= atr_script() ?><script src="<?= e(base_url('assets/js/tracking-picker.js?v=1.2.0')) ?>" defer></script><?php endif; ?>
             <?php /* Làm xám hoặc ẩn các phần tử thuộc quyền thao tác mà tài khoản không có (chỉ là lớp giao diện, máy chủ vẫn kiểm tra quyền). */ ?>
             <?php if (function_exists('hrp_ui_lock_render') && !(function_exists('htk_picker_active') && htk_picker_active())) hrp_ui_lock_render(); ?>
     </body>

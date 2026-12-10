@@ -155,8 +155,8 @@
     paused = false;
     chosen = null;
     clearMatches();
-    setBar('Chế độ chọn phần tử: rê chuột vào nút cần theo dõi rồi bấm vào nút đó.', '', [
-      { label: 'Tạm dừng để mở popup', primary: false, run: pause }
+    setBar(tr('Chế độ chọn phần tử: rê chuột vào nút cần theo dõi rồi bấm vào nút đó.'), '', [
+      { label: tr('Tạm dừng để mở popup'), primary: false, run: pause }
     ]);
   }
 
@@ -166,8 +166,8 @@
     locked = false;
     hoverBox.style.display = 'none';
     clearMatches();
-    setBar('Đang tạm dừng: bạn thao tác như bình thường (thao tác là thật, ví dụ bấm Hủy nhóm sẽ hủy thật). Mở popup xong, bấm Tiếp tục chọn.', '', [
-      { label: 'Tiếp tục chọn', primary: true, run: intro }
+    setBar(tr('Đang tạm dừng: bạn thao tác như bình thường (thao tác là thật, ví dụ bấm Hủy nhóm sẽ hủy thật). Mở popup xong, bấm Tiếp tục chọn.'), '', [
+      { label: tr('Tiếp tục chọn'), primary: true, run: intro }
     ]);
   }
 
@@ -178,12 +178,12 @@
     locked = true;
     hoverBox.style.display = 'none';
     showMatches(selector);
-    var note = total === 1 ? 'Khớp 1 phần tử.' : 'Khớp ' + total + ' phần tử (các nút cùng loại đều được đếm).';
-    setBar(note + (chosen.text ? ' Nút: "' + chosen.text + '".' : ''), selector, [
-      { label: 'Dùng phần tử này', primary: true, run: function () { send(false); } },
-      { label: 'Dùng và chọn thêm', primary: false, run: function () { send(true); } },
-      { label: 'Chọn lại', primary: false, run: intro },
-      { label: 'Tạm dừng để mở popup', primary: false, run: pause }
+    var note = total === 1 ? tr('Khớp 1 phần tử.') : tr('Khớp %s phần tử (các nút cùng loại đều được đếm).', total);
+    setBar(note + (chosen.text ? ' ' + tr('Nút: "%s".', chosen.text) : ''), selector, [
+      { label: tr('Dùng phần tử này'), primary: true, run: function () { send(false); } },
+      { label: tr('Dùng và chọn thêm'), primary: false, run: function () { send(true); } },
+      { label: tr('Chọn lại'), primary: false, run: intro },
+      { label: tr('Tạm dừng để mở popup'), primary: false, run: pause }
     ]);
   }
 
@@ -199,12 +199,12 @@
     clearMatches();
     if (ok && keepOpen === true) {
       intro();
-      setBar('Đã thêm vào thao tác. Rê chuột và bấm vào phần tử tiếp theo, hoặc quay lại tab admin để lưu.', '', []);
+      setBar(tr('Đã thêm vào thao tác. Rê chuột và bấm vào phần tử tiếp theo, hoặc quay lại tab admin để lưu.'), '', []);
     } else if (ok) {
-      setBar('Đã gửi về trang admin. Bạn có thể đóng tab này.', chosen.selector, []);
+      setBar(tr('Đã gửi về trang admin. Bạn có thể đóng tab này.'), chosen.selector, []);
       window.setTimeout(function () { try { window.close(); } catch (error) { /* trình duyệt chặn */ } }, 600);
     } else {
-      setBar('Không tìm thấy tab admin đã mở trang này. Hãy mở lại từ trang cấu hình.', chosen.selector, []);
+      setBar(tr('Không tìm thấy tab admin đã mở trang này. Hãy mở lại từ trang cấu hình.'), chosen.selector, []);
     }
   }
 

@@ -16,6 +16,11 @@
     let toastTimer = null;
     let queue = Promise.resolve();
 
+    // Tên ô theo ngôn ngữ đang chọn, thiếu thì lấy tiếng Việt.
+    function nameOf(segment) {
+        return segment['name_' + boot.lang] || segment.name_vi;
+    }
+
     function element(tag, className, text) {
         const node = document.createElement(tag);
         if (className) node.className = className;
@@ -53,9 +58,9 @@
 
     function configIssue() {
         const active = activeSegments();
-        if (active.length < 2) return 'Cần ít nhất 2 ô đang bật';
-        if (active.some(function (segment) { return !segment.lucky && !segment.voucher_id; })) return 'Mỗi ô có quà phải gắn voucher';
-        if (totalPercent(active) !== 100) return 'Tổng tỉ lệ các ô đang bật phải đúng 100%';
+        if (active.length < 2) return tr('Cần ít nhất 2 ô đang bật');
+        if (active.some(function (segment) { return !segment.lucky && !segment.voucher_id; })) return tr('Mỗi ô có quà phải gắn voucher');
+        if (totalPercent(active) !== 100) return tr('Tổng tỉ lệ các ô đang bật phải đúng 100%');
         return '';
     }
 
@@ -74,7 +79,7 @@
         const run = queue.then(function () {
             return fetch(boot.url, { method: 'POST', body: data, credentials: 'same-origin' })
                 .then(function (response) { return response.json(); })
-                .catch(function () { return { ok: false, message: 'Có lỗi xảy ra, vui lòng tải lại trang.' }; })
+                .catch(function () { return { ok: false, message: tr('Có lỗi xảy ra, vui lòng tải lại trang.') }; })
                 .then(function (result) {
                     if (result.ok) state = result.state;
                     return result;
@@ -124,9 +129,9 @@
     function renderSettings() {
         const settings = state.settings;
         $('enabled').checked = settings.enabled;
-        $('status').textContent = settings.enabled ? 'Đang bật' : 'Đang tắt';
+        $('status').textContent = settings.enabled ? tr('Đang bật') : tr('Đang tắt');
         if (document.activeElement !== $('drinks')) $('drinks').value = settings.drinks_per_chance;
-        $('drinks-hint').textContent = 'Mỗi ' + settings.drinks_per_chance + ' ly trong đơn được 1 lượt chơi.';
+        $('drinks-hint').textContent = tr('Mỗi %s ly trong đơn được 1 lượt chơi.', settings.drinks_per_chance);
 
         const isPreset = boot.presets.indexOf(settings.background) !== -1;
         const swatches = $('swatches');
@@ -135,14 +140,14 @@
             const button = element('button', 'hms-swatch' + (preset === settings.background ? ' is-selected' : ''));
             button.type = 'button';
             button.style.background = preset;
-            button.setAttribute('aria-label', 'Nền ' + (index + 1));
+            button.setAttribute('aria-label', tr('Nền %s', index + 1));
             button.addEventListener('click', function () { saveSettings({ background: preset }); });
             swatches.appendChild(button);
         });
         const custom = element('button', 'hms-swatch' + (isPreset ? '' : ' is-selected'), '+');
         custom.type = 'button';
-        custom.setAttribute('aria-label', 'Tải ảnh nền từ máy');
-        custom.title = 'Tải ảnh nền từ máy';
+        custom.setAttribute('aria-label', tr('Tải ảnh nền từ máy'));
+        custom.title = tr('Tải ảnh nền từ máy');
         // Đang dùng ảnh riêng thì ô này hiện chính ảnh đó.
         if (!isPreset) {
             custom.textContent = '';
@@ -156,7 +161,7 @@
     $('enabled').addEventListener('change', function () {
         const turnOn = $('enabled').checked;
         if (turnOn && state.settings.flip_enabled
-            && !window.confirm('Bật vòng quay sẽ tắt game lật thẻ. Tiếp tục?')) {
+            && !window.confirm(tr('Bật vòng quay sẽ tắt game lật thẻ. Tiếp tục?'))) {
             $('enabled').checked = false;
             return;
         }
@@ -173,7 +178,7 @@
         if (!file) return;
         if (['image/jpeg', 'image/png', 'image/webp'].indexOf(file.type) === -1 || file.size > 2 * 1024 * 1024) {
             $('bg-file').value = '';
-            toast('Ảnh nền phải là jpg, png, webp và không quá 2MB.', true);
+            toast(tr('Ảnh nền phải là jpg, png, webp và không quá 2MB.'), true);
             return;
         }
         post('upload_background', { background_image: file }).then(function () {
@@ -204,9 +209,9 @@
         const active = activeSegments();
         const total = totalPercent(active);
         const issue = configIssue();
-        $('total-text').textContent = 'Tổng tỉ lệ: ' + total + '% / 100%';
+        $('total-text').textContent = tr('Tổng tỉ lệ: %s% / 100%', total);
         $('bar').style.width = Math.min(total, 100) + '%';
-        $('chip').textContent = issue || 'Hợp lệ · ' + active.length + ' ô đang bật';
+        $('chip').textContent = issue || tr('Hợp lệ · %s ô đang bật', active.length);
         $('total').classList.toggle('is-invalid', !!issue);
     }
 
@@ -218,7 +223,7 @@
         if (draft === '' || !Number.isInteger(value) || value < 0 || value > 100) {
             delete drafts[id];
             input.value = saved.percent;
-            toast('Tỉ lệ phải là số nguyên từ 0 đến 100.', true);
+            toast(tr('Tỉ lệ phải là số nguyên từ 0 đến 100.'), true);
             renderTotal();
             return;
         }
@@ -243,7 +248,7 @@
         if (!state.segments.length) {
             const cell = body.insertRow().insertCell();
             cell.colSpan = 5;
-            cell.textContent = 'Chưa có ô nào, bấm "Thêm ô" để bắt đầu';
+            cell.textContent = tr('Chưa có ô nào, bấm "Thêm ô" để bắt đầu');
         }
         state.segments.forEach(function (segment) {
             const id = segment.id;
@@ -252,8 +257,8 @@
             row.insertCell().appendChild(visual(segment));
 
             const name = row.insertCell();
-            name.appendChild(element('strong', '', segment.name_vi));
-            if (segment.lucky) name.appendChild(element('small', '', 'Không có quà'));
+            name.appendChild(element('strong', '', nameOf(segment)));
+            if (segment.lucky) name.appendChild(element('small', '', tr('Không có quà')));
 
             const percentCell = row.insertCell();
             const input = element('input', 'hms-percent');
@@ -263,7 +268,7 @@
             input.step = '1';
             input.value = segment.percent;
             input.disabled = locked;
-            input.setAttribute('aria-label', 'Tỉ lệ trúng của ' + segment.name_vi);
+            input.setAttribute('aria-label', tr('Tỉ lệ trúng của %s', nameOf(segment)));
             input.addEventListener('input', function () {
                 drafts[id] = input.value;
                 renderTotal();
@@ -279,7 +284,7 @@
 
             const actions = row.insertCell();
             actions.className = 'hms-actions';
-            const edit = element('button', 'btn hrp-btn-secondary', 'Sửa');
+            const edit = element('button', 'btn hrp-btn-secondary', tr('Sửa'));
             edit.type = 'button';
             edit.disabled = locked;
             edit.addEventListener('click', function () { openDialog(savedSegment(id)); });
@@ -287,7 +292,7 @@
             toggle.type = 'checkbox';
             toggle.checked = segment.active;
             toggle.disabled = locked;
-            toggle.setAttribute('aria-label', 'Bật ô ' + segment.name_vi);
+            toggle.setAttribute('aria-label', tr('Bật ô %s', nameOf(segment)));
             toggle.addEventListener('change', function () {
                 toggle.disabled = true;
                 post('set_active', { id: id, active: toggle.checked ? '1' : '0' }).then(renderSegments);
@@ -319,7 +324,7 @@
     function openDialog(segment) {
         form.reset();
         $('form-error').hidden = true;
-        $('dialog-title').textContent = segment ? 'Sửa ô' : 'Thêm ô mới';
+        $('dialog-title').textContent = segment ? tr('Sửa ô') : tr('Thêm ô mới');
         form.elements.id.value = segment ? segment.id : '0';
         ['name_vi', 'name_en', 'name_zh'].forEach(function (key) {
             form.elements[key].value = segment ? segment[key] : '';
@@ -328,7 +333,7 @@
         $('lucky').checked = !!(segment && segment.lucky);
         const select = form.elements.voucher_id;
         select.textContent = '';
-        select.add(new Option(state.vouchers.length ? 'Chọn voucher' : 'Chưa có voucher mẫu để chọn', ''));
+        select.add(new Option(state.vouchers.length ? tr('Chọn voucher') : tr('Chưa có voucher mẫu để chọn'), ''));
         state.vouchers.forEach(function (voucher) { select.add(new Option(voucher.label, String(voucher.id))); });
         const known = segment && state.vouchers.some(function (voucher) { return voucher.id === segment.voucher_id; });
         select.value = known ? String(segment.voucher_id) : '';
@@ -348,7 +353,7 @@
         if (!file) return;
         if (['image/jpeg', 'image/png', 'image/webp'].indexOf(file.type) === -1 || file.size > 100 * 1024) {
             form.elements.image.value = '';
-            error.textContent = 'Ảnh phải là jpg, png, webp và không quá 100KB.';
+            error.textContent = tr('Ảnh phải là jpg, png, webp và không quá 100KB.');
             error.hidden = false;
             return;
         }
@@ -428,14 +433,14 @@
             tile.style.left = (50 + 36 * Math.cos(angle)) + '%';
             tile.style.top = (50 + 36 * Math.sin(angle)) + '%';
             tile.appendChild(visual(segment));
-            tile.appendChild(element('span', '', segment.name_vi));
+            tile.appendChild(element('span', '', nameOf(segment)));
             ring.appendChild(tile);
         });
         $('spin').disabled = list.length < 2;
         $('simulate').disabled = list.length === 0;
-        $('notice').textContent = list.length < 2 ? 'Cần ít nhất 2 ô đang bật' : 'Bấm "QUAY" để thử vận may!';
+        $('notice').textContent = list.length < 2 ? tr('Cần ít nhất 2 ô đang bật') : tr('Bấm "QUAY" để thử vận may!');
         const issue = configIssue();
-        $('test-alert').textContent = (issue ? issue + '. ' : '') + 'Quay thử dùng đúng cấu hình đang nhập (kể cả chưa lưu).';
+        $('test-alert').textContent = (issue ? issue + '. ' : '') + tr('Quay thử dùng đúng cấu hình đang nhập (kể cả chưa lưu).');
     }
 
     function readHistory() {
@@ -459,7 +464,7 @@
         const box = $('history');
         box.textContent = '';
         const history = readHistory();
-        if (!history.length) box.appendChild(element('li', '', 'Chưa có lần quay thử nào'));
+        if (!history.length) box.appendChild(element('li', '', tr('Chưa có lần quay thử nào')));
         history.forEach(function (item) {
             box.appendChild(element('li', '', new Date(item.at).toLocaleTimeString('vi-VN') + ' · ' + item.name));
         });
@@ -471,7 +476,7 @@
         spinning = true;
         $('spin').disabled = true;
         $('shuffle').disabled = true;
-        $('notice').textContent = 'Đang quay...';
+        $('notice').textContent = tr('Đang quay...');
         const won = pick(list);
         const tiles = $('ring').querySelectorAll('.hms-tile');
         // Chạy 3 vòng rồi chậm dần, dừng đúng ô đã chọn.
@@ -485,9 +490,9 @@
                 $('shuffle').disabled = false;
                 const code = 'TEST-' + crypto.getRandomValues(new Uint32Array(1))[0].toString(36).toUpperCase().slice(0, 6);
                 $('notice').textContent = won.lucky
-                    ? 'Rất tiếc, lần này chưa trúng quà.'
-                    : 'Chúc mừng! ' + won.name_vi + ' · ' + code;
-                writeHistory([{ at: Date.now(), name: won.name_vi }].concat(readHistory()));
+                    ? tr('Rất tiếc, lần này chưa trúng quà.')
+                    : tr('Chúc mừng! %s', nameOf(won) + ' · ' + code);
+                writeHistory([{ at: Date.now(), name: nameOf(won) }].concat(readHistory()));
                 renderHistory();
                 return;
             }
@@ -519,7 +524,7 @@
             const expected = segment.percent / total * 100;
             const actual = (hits[segment.id] || 0) / 10;
             const row = body.insertRow();
-            [segment.name_vi, expected.toFixed(1) + '%', actual.toFixed(1) + '%', (actual - expected).toFixed(1) + '%'].forEach(function (text) {
+            [nameOf(segment), expected.toFixed(1) + '%', actual.toFixed(1) + '%', (actual - expected).toFixed(1) + '%'].forEach(function (text) {
                 row.insertCell().textContent = text;
             });
         });
