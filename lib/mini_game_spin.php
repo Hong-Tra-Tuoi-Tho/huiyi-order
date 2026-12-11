@@ -449,7 +449,8 @@ function hms_prize_template(int $voucherId, bool $lock = false): ?array
 
 /*
  * Phiên quay ở trang thanh toán (giống hệ mới, xem .md/minigame-spin.md):
- *   - Server chọn ô trúng và giữ kết quả theo phiên tới khi đặt đơn; không có đồng hồ, không khóa giỏ.
+ *   - Server chọn ô trúng và giữ kết quả theo phiên tới khi đặt đơn, tối đa HMS_SESSION_TTL kể từ lượt quay cuối; không khóa giỏ.
+ *   - Hết giờ mà chưa đặt đơn: phiên cũ bị bỏ qua, khách quay lại từ đầu.
  *   - Số lượt = floor(số ly / số ly mỗi lượt). Đổi giỏ không cập nhật phiên, chỉ lấy N lượt đầu.
  *   - Quay chỉ ghi voucher MẪU vào game_plays; mã riêng được cấp và dùng ngay lúc đặt đơn.
  */
@@ -457,6 +458,19 @@ function hms_prize_template(int $voucherId, bool $lock = false): ?array
 // Không dùng 'open': hcgs_sweep() (lật thẻ) tự cho hết hạn mọi phiên 'open' quá 15 phút.
 const HMS_SESSION_OPEN = 'web_open';
 const HMS_GUEST_COOKIE = 'wheel_wallet';
+// Thời gian giữ lượt đã quay và quà trúng (giây), tính từ lượt quay cuối.
+const HMS_SESSION_TTL = 1800;
+
+/** Thông báo khi quà hết hạn đúng lúc khách bấm gửi đơn. */
+function hms_expired_text(): string
+{
+    $texts = [
+        'vi' => 'Quà Mini-game đã quá 30 phút nên không còn nữa. Vui lòng quay lại rồi gửi đơn.',
+        'en' => 'Your Mini-game prizes are older than 30 minutes and have expired. Please spin again, then place the order.',
+        'zh' => '小遊戲獎品已超過 30 分鐘失效，請重新抽獎後再送出訂單。',
+    ];
+    return $texts[current_lang()] ?? $texts['vi'];
+}
 
 /**
  * Mã ví của khách vãng lai, giữ trong cookie để tải lại trang hay đăng nhập sau đó vẫn nhận ra phiên đã quay.
@@ -496,7 +510,10 @@ function hms_owner(?int $memberId, string $guestToken): string
 
 function hms_open_session(string $owner, string $groupId, bool $lock): ?array
 {
-    $sql = 'SELECT * FROM checkout_game_sessions WHERE wallet_token = ? AND group_public_id <=> ? AND status = ? ORDER BY created_at LIMIT 1';
+    // Phiên quá hạn coi như không có: lượt và quà cũ không còn được tính.
+    $sql = 'SELECT * FROM checkout_game_sessions WHERE wallet_token = ? AND group_public_id <=> ? AND status = ?'
+        . ' AND last_seen_at > NOW() - INTERVAL ' . HMS_SESSION_TTL . ' SECOND'
+        . ' ORDER BY created_at LIMIT 1';
     if ($lock) {
         $sql .= ' FOR UPDATE';
     }
