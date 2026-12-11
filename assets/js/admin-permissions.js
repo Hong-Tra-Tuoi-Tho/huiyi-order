@@ -323,6 +323,19 @@
       }
     });
 
+    // Chọn thao tác backend: điền tên gợi ý nếu tên còn trống.
+    root.addEventListener('change', function (event) {
+      var select = event.target.closest('select[data-hrp-code]');
+      if (!select) {
+        return;
+      }
+      var option = select.options[select.selectedIndex];
+      var name = select.closest('form').querySelector('[data-hrp-name]');
+      if (name && option && option.getAttribute('data-hrp-fill-name') && name.value.trim() === '') {
+        name.value = option.getAttribute('data-hrp-fill-name');
+      }
+    });
+
     all(root, 'dialog.hrp-dialog').forEach(function (dialog) {
       // Bấm ra ngoài hộp thoại thì đóng.
       dialog.addEventListener('click', function (event) {
@@ -361,77 +374,6 @@
     });
     sync();
   });
-
-  // Kéo thả (hoặc chọn) file JSON danh mục quyền: đọc nội dung, kiểm tra sơ bộ rồi tự gửi lên máy chủ để lưu vào DB.
-  // Máy chủ mới là nơi kiểm tra đầy đủ (cấu trúc, quyền, đường dẫn, selector); ở đây chỉ chặn file quá lớn hoặc không phải JSON.
-  function initCatalogDrop(box) {
-    var form = box.querySelector('[data-hrp-io-form]');
-    var drop = box.querySelector('[data-hrp-drop]');
-    var fileInput = box.querySelector('[data-hrp-io-file]');
-    var json = box.querySelector('[data-hrp-io-json]');
-    var text = box.querySelector('[data-hrp-drop-text]');
-    var original = text.textContent;
-    var busy = false;
-
-    function fail() {
-      text.textContent = drop.getAttribute('data-bad-file');
-      drop.classList.add('is-error');
-      drop.classList.remove('is-over');
-    }
-
-    function handle(file) {
-      if (busy || !file) {
-        return;
-      }
-      drop.classList.remove('is-error');
-      if (!/\.json$/i.test(file.name) || file.size > 1000000) {
-        fail();
-        return;
-      }
-      var reader = new window.FileReader();
-      reader.onload = function () {
-        var content = String(reader.result);
-        try {
-          JSON.parse(content);
-        } catch (error) {
-          fail();
-          return;
-        }
-        busy = true;
-        json.value = content;
-        text.textContent = drop.getAttribute('data-busy');
-        drop.classList.add('is-busy');
-        form.submit();
-      };
-      reader.onerror = fail;
-      reader.readAsText(file, 'UTF-8');
-    }
-
-    ['dragenter', 'dragover'].forEach(function (name) {
-      drop.addEventListener(name, function (event) {
-        event.preventDefault();
-        drop.classList.add('is-over');
-      });
-    });
-    ['dragleave', 'dragend'].forEach(function (name) {
-      drop.addEventListener(name, function () {
-        drop.classList.remove('is-over');
-      });
-    });
-    drop.addEventListener('drop', function (event) {
-      event.preventDefault();
-      drop.classList.remove('is-over');
-      var files = event.dataTransfer && event.dataTransfer.files;
-      handle(files && files[0]);
-    });
-    fileInput.addEventListener('change', function () {
-      handle(fileInput.files && fileInput.files[0]);
-      fileInput.value = '';
-    });
-    text.textContent = original;
-  }
-
-  all(document, '[data-hrp-io]').forEach(initCatalogDrop);
 
   all(document, '[data-hrp-form]').forEach(initPermissionForm);
   all(document, '[data-hrp-catalog]').forEach(initCatalog);

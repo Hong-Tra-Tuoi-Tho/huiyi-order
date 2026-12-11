@@ -33,6 +33,17 @@ function hrp_route_matches(?string $routePath, string $route): bool
     return false;
 }
 
+/** Route hiện tại có thuộc page này theo bảng route mặc định (HRP_BUILTIN_ROUTES) không. */
+function hrp_builtin_route_belongs(string $guard, string $pageCode, string $route): bool
+{
+    foreach (HRP_BUILTIN_ROUTES[$guard] ?? [] as $pattern => $code) {
+        if ($code === $pageCode && preg_match(hrp_pattern_regex($pattern), $route)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /**
  * Khóa theo cấu hình trong danh mục quyền (không có bảng viết tay trong code):
  * mỗi quyền thao tác (action) kiểm soát các phần tử trong element_selector, có hiệu lực ở trang của quyền cha hoặc ở route_path của chính nó.
@@ -72,7 +83,8 @@ function hrp_governing_rules(string $route): array
     $keys = [];
     $selectors = [];
     foreach (hrp_permission_tree('admin') as $page) {
-        $onPage = hrp_route_matches($page['route_path'], $route);
+        $onPage = hrp_route_matches($page['route_path'], $route)
+            || hrp_builtin_route_belongs('admin', $page['code'], $route);
 
         foreach ($page['actions'] as $action) {
             if ($action['selectors'] === [] || !($onPage || hrp_route_matches($action['route_path'], $route))) {

@@ -71,14 +71,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         set_setting('order_alert_duration',(string)$alertDuration);
 
         require_once __DIR__.'/../lib/promo_popup.php'; promo_popup_save($_POST);
-        // Form gửi lại cả trang: chỉ đổi game khi người dùng thật sự tick / bỏ tick ô lật thẻ.
-        $flipOn = isset($_POST['minigame_enabled']);
-        if ($flipOn !== (($_POST['minigame_enabled_was'] ?? '') === '1')) {
-            set_setting('minigame_enabled', $flipOn ? '1' : '0');
-            if ($flipOn) {
-                set_setting('mini_game_enabled', '0');
-            }
-        }
+        set_setting('minigame_enabled',isset($_POST['minigame_enabled'])?'1':'0');
         set_setting('game_cups_per_chance','10');
         // Random game prizes are configured in admin/game.php; preserve legacy coupon settings.
         $msg=t('settings_saved');
@@ -135,8 +128,7 @@ admin_header(t('system_settings'));
 
 <?php require_once __DIR__.'/../lib/promo_popup.php'; promo_popup_admin_block(); ?>
 <div class="settings-block"><h2><?=e(t('game_settings'))?></h2>
-<input type="hidden" name="minigame_enabled_was" value="<?=flip_game_enabled()?'1':'0'?>">
-<label class="toggle-row"><input type="checkbox" name="minigame_enabled" value="1" <?=flip_game_enabled()?'checked':''?>><span><strong><?=e(t('enable_minigame'))?></strong><small><?=e(t('game_pending_note',['cups'=>10]))?></small><?php if(wheel_game_enabled()):?><small>Vòng quay may mắn đang bật; bật lật thẻ sẽ tắt vòng quay.</small><?php endif;?></span></label>
+<label class="toggle-row"><input type="checkbox" name="minigame_enabled" value="1" <?=minigame_enabled()?'checked':''?>><span><strong><?=e(t('enable_minigame'))?></strong><small><?=e(t('game_pending_note',['cups'=>game_cups_per_chance()]))?></small></span></label>
 <label><?=e(t('game_cups_per_chance'))?><input type="number" value="10" readonly></label>
 <p class="field-hint"><a href="<?=e(base_url('admin/game.php'))?>"><?=e(hgr_text('settings'))?></a> · <?=e(hgr_text('settings_hint'))?></p>
 <p class="field-hint"><?=e(t('anonymous_game_note'))?></p>

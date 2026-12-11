@@ -362,9 +362,8 @@ $hgcCupSvg = static fn(int $size): string => '<svg class="hgc-cup-svg" viewBox="
             // Tổng ly nước của cả phòng (ly combo + ly mua lẻ) để xét ưu đãi mini-game 10 ly.
             $roomCups = promotion_game_qty($cart) + array_sum(array_map(fn($c) => max(0, (int)$c['total_cups'] - (int)$c['picked']), $combos));
             // Nhắc mua thêm khi số ly lẻ (sau khi trừ các chục đầy) là 6-9: 6-9, 16-19, 26-29...
-            $perChance = game_cups_per_chance();
-            $cupsToNextChance = $perChance - ($roomCups % $perChance);
-            $nearGameChance = minigame_enabled() && ($roomCups % $perChance) > intdiv($perChance, 2);
+            $cupsToNextChance = 10 - ($roomCups % 10);
+            $nearGameChance = minigame_enabled() && ($roomCups % 10) >= 6;
             ?>
             <div class="hgc-bar" data-bar="<?= $todo ? 'todo' : 'done' ?>">
                 <?php if ($todo): ?>
@@ -393,8 +392,8 @@ $hgcCupSvg = static fn(int $size): string => '<svg class="hgc-cup-svg" viewBox="
                     </div>
                 <?php else: ?>
                     <?php if ($isHost && $nearGameChance): ?>
-                        <div class="hgc-bar-upsell"><?= e($roomCups >= $perChance
-                            ? gt('lock_upsell_next', ['more' => $cupsToNextChance, 'total' => intdiv($roomCups, $perChance) + 1])
+                        <div class="hgc-bar-upsell"><?= e($roomCups >= 10
+                            ? gt('lock_upsell_next', ['more' => $cupsToNextChance, 'total' => intdiv($roomCups, 10) + 1])
                             : gt('lock_upsell', ['more' => $cupsToNextChance])) ?></div>
                     <?php endif; ?>
                     <div class="hgc-bar-row">
@@ -412,7 +411,7 @@ $hgcCupSvg = static fn(int $size): string => '<svg class="hgc-cup-svg" viewBox="
                                 <input type="hidden" name="action" value="coupon">
                                 <input type="hidden" name="lock_after" value="1">
                                 <input type="hidden" name="back" value="combo">
-                                <?php if (minigame_enabled() && promotion_game_qty($cart) >= game_cups_per_chance()): ?><input type="hidden" name="promotion_mode" value="draw"><?php endif; ?>
+                                <?php if (minigame_enabled() && promotion_game_qty($cart) >= 10): ?><input type="hidden" name="promotion_mode" value="draw"><?php endif; ?>
                                 <button class="hgc-bar-cta" type="submit" <?= $nearGameChance ? hyg_lock_game_attrs((int)$roomCups, (string)$r['public_id']) : '' ?>>
                                     <span><?= e(hgc_t('bar_cta_host')) ?></span>
                                     <i aria-hidden="true">›</i>

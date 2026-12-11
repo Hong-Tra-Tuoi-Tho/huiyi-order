@@ -9,10 +9,6 @@ header('X-Content-Type-Options: nosniff');
 if ($pendingGame = hcgs_locked()) redirect(hcgs_checkout_url($pendingGame) . '#play');
 // A customer with an open checkout Mini Game session plays it inside that checkout (hold timer, chances and prizes belong to the order).
 if ($pendingGame = hcgs_locked()) redirect(hcgs_checkout_url($pendingGame) . '#play');
-// Vòng quay đang bật thì thay hẳn game lật thẻ, và chỉ quay ở trang thanh toán.
-if (wheel_game_enabled()) {
-    redirect(base_url(!empty($_SESSION['cart']) ? 'checkout.php' : 'index.php'));
-}
 $state = hymg_request('state');
 $hasReward = is_array($state['reward']);
 $canPlay = minigame_enabled() && (int)$state['balance'] > 0 && ($state['board'] ? count($state['prizes']) > 0 : hgr_ready());

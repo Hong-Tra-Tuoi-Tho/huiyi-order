@@ -17,7 +17,7 @@ $error = '';
 if (isset($_GET['open_picker'])) {
     $pickerUrl = htk_picker_target((string)$_GET['open_picker']);
     if ($pickerUrl === '') {
-        $error = atr('Không tìm thấy trang nào ứng với URL này trên website.');
+        $error = 'Không tìm thấy trang nào ứng với URL này trên website.';
     } else {
         redirect($pickerUrl);
     }
@@ -33,7 +33,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['do'] ?? '') === 's
     $problem = htk_validate_config(json_encode($submitted));
     if ($problem === '') {
         set_setting('tracking_config', json_encode($submitted, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-        $message = atr('Đã lưu cấu hình tracking.');
+        $message = 'Đã lưu cấu hình tracking.';
     } else {
         $error = $problem;
         $formConfig = $submitted; // giữ lại những gì admin vừa nhập để sửa tiếp
@@ -47,15 +47,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['do'] ?? '') === 'i
     $raw = '';
     $problem = '';
     if (!is_array($upload) || ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file((string)$upload['tmp_name'])) {
-        $problem = atr('Chưa chọn file JSON hoặc tải file lên thất bại.');
+        $problem = 'Chưa chọn file JSON hoặc tải file lên thất bại.';
     } elseif ((int)$upload['size'] > 1048576) {
-        $problem = atr('File JSON quá lớn (tối đa 1MB).');
+        $problem = 'File JSON quá lớn (tối đa 1MB).';
     } else {
         $raw = (string)file_get_contents((string)$upload['tmp_name']);
         $raw = preg_replace('/^ï»¿/', '', $raw);
         $imported = json_decode($raw, true);
         if (!is_array($imported)) {
-            $problem = atr('File không phải JSON hợp lệ.');
+            $problem = 'File không phải JSON hợp lệ.';
         } else {
             $problem = htk_validate_config($raw);
         }
@@ -67,9 +67,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['do'] ?? '') === 'i
         $clean['rules'] = htk_clean_rules($clean['rules']);
         $clean['funnels'] = htk_clean_funnels(is_array($clean['funnels']) ? $clean['funnels'] : [], array_column($clean['rules'], 'code'));
         set_setting('tracking_config', json_encode($clean, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-        $message = atr('Đã nhập cấu hình từ file JSON và ghi đè cấu hình cũ (%s thao tác).', count($clean['rules']));
+        $message = 'Đã nhập cấu hình từ file JSON và ghi đè cấu hình cũ (' . count($clean['rules']) . ' thao tác).';
     } else {
-        $error = atr('Nhập cấu hình thất bại: ') . $problem;
+        $error = 'Nhập cấu hình thất bại: ' . $problem;
     }
 }
 
@@ -117,8 +117,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && in_array($_POST['do'] ?? ''
     $error = $problem;
 }
 if (!empty($_GET['funnel_saved'])) {
-    $notes = [1 => atr('Đã lưu phễu.'), 2 => atr('Đã thêm phễu mới, chọn các bước rồi bấm Lưu phễu.'), 3 => atr('Đã xóa phễu.')];
-    $message = $notes[(int)$_GET['funnel_saved']] ?? atr('Đã lưu phễu.');
+    $notes = [1 => 'Đã lưu phễu.', 2 => 'Đã thêm phễu mới, chọn các bước rồi bấm Lưu phễu.', 3 => 'Đã xóa phễu.'];
+    $message = $notes[(int)$_GET['funnel_saved']] ?? 'Đã lưu phễu.';
 }
 
 try {
@@ -163,7 +163,7 @@ try {
     $funnel = htk_funnel($from, $to);
     $lookup = htk_lookup($lookupDevice, $lookupMember);
 } catch (Throwable $dataException) {
-    $dataError = atr('Chưa đọc được dữ liệu tracking.');
+    $dataError = 'Chưa đọc được dữ liệu tracking.';
 }
 
 // Xuất Excel bảng "Chi tiết theo trang / chức năng" theo khoảng ngày đang xem.
@@ -171,14 +171,14 @@ if (($_GET['export'] ?? '') === 'detail' && $dataError === '') {
     require_once __DIR__ . '/../lib/xlsx_export.php';
     $exportRows = [];
     foreach (dash_detail_rows($totals) as $row) {
-        $exportRows[] = [(int)$row['event_type'] === 1 ? atr('Xem trang') : atr('Bấm nút'), dash_event_label($row), (int)$row['total']];
+        $exportRows[] = [(int)$row['event_type'] === 1 ? 'Xem trang' : 'Bấm nút', dash_event_label($row), (int)$row['total']];
     }
     hxl_send(
         'chi-tiet-theo-trang-' . $from . '-' . $to . '.xlsx',
-        [atr('Loại'), atr('Trang / chức năng'), atr('Lượt')],
+        ['Loại', 'Trang / chức năng', 'Lượt'],
         $exportRows,
         [2],
-        [atr('Chi tiết theo trang / chức năng'), atr('Từ ngày %s đến ngày %s (giờ Việt Nam)', $from, $to), atr('Xuất lúc %s · {count} dòng', date('Y-m-d H:i', time()))]
+        ['Chi tiết theo trang / chức năng', 'Từ ngày ' . $from . ' đến ngày ' . $to . ' (giờ Việt Nam)', 'Xuất lúc ' . date('Y-m-d H:i', time()) . ' · {count} dòng']
     );
 }
 
@@ -191,7 +191,7 @@ if (($_GET['export'] ?? '') === 'config' && ($_GET['format'] ?? '') === 'json') 
 }
 if (($_GET['export'] ?? '') === 'config') {
     require_once __DIR__ . '/../lib/xlsx_export.php';
-    $kindNames = ['view' => atr('Truy cập trang'), 'click' => atr('Nhấn phần tử'), 'minigame' => atr('Sự kiện nghiệp vụ (chơi mini-game)'), 'order' => atr('Sự kiện nghiệp vụ (đặt hàng thành công)')];
+    $kindNames = ['view' => 'Truy cập trang', 'click' => 'Nhấn phần tử', 'minigame' => 'Sự kiện nghiệp vụ (chơi mini-game)', 'order' => 'Sự kiện nghiệp vụ (đặt hàng thành công)'];
     $exportRows = [];
     foreach ($config['rules'] as $rule) {
         $own = $rule['dedupe_seconds'];
@@ -200,16 +200,16 @@ if (($_GET['export'] ?? '') === 'config') {
             $rule['url'],
             $kindNames[$rule['kind']] ?? $rule['kind'],
             str_replace("\n", ' | ', $rule['selector']),
-            $own === null ? atr('Mặc định (%s giây)', $config['dedupe_seconds']) : ($own === 0 ? atr('Không chống trùng') : atr('%s giây', $own)),
-            $rule['enabled'] ? atr('Đang bật') : atr('Đã tắt'),
+            $own === null ? 'Mặc định (' . $config['dedupe_seconds'] . ' giây)' : ($own === 0 ? 'Không chống trùng' : $own . ' giây'),
+            $rule['enabled'] ? 'Đang bật' : 'Đã tắt',
         ];
     }
     hxl_send(
         'cau-hinh-ghi-log-' . date('Ymd-His', time()) . '.xlsx',
-        [atr('Hành vi'), 'URL', atr('Loại sự kiện'), atr('Phần tử'), atr('Chống trùng'), atr('Trạng thái')],
+        ['Hành vi', 'URL', 'Loại sự kiện', 'Phần tử', 'Chống trùng', 'Trạng thái'],
         $exportRows,
         [],
-        [atr('Cấu hình ghi log'), atr('Xuất lúc %s (giờ Việt Nam) · {count} thao tác', date('Y-m-d H:i', time())), atr('Ghi log %s · giữ log thô %s ngày · chống trùng chung %s giây', $config['enabled'] ? atr('đang bật') : atr('đang tắt'), $config['retention_days'], $config['dedupe_seconds'])]
+        ['Cấu hình ghi log', 'Xuất lúc ' . date('Y-m-d H:i', time()) . ' (giờ Việt Nam) · {count} thao tác', 'Ghi log ' . ($config['enabled'] ? 'đang bật' : 'đang tắt') . ' · giữ log thô ' . $config['retention_days'] . ' ngày · chống trùng chung ' . $config['dedupe_seconds'] . ' giây']
     );
 }
 
@@ -297,7 +297,7 @@ function dash_funnel_chart(array $steps, int $warnPercent): string
     $maxEvents = 0;
     $maxDevices = 0;
     $unitGroup = (($steps[0]['unit'] ?? '') === 'group');
-    $unitName = $unitGroup ? atr('phòng') : atr('thiết bị');
+    $unitName = $unitGroup ? 'phòng' : 'thiết bị';
     foreach ($steps as $i => $step) {
         $steps[$i]['bar'] = (int)$step['events']; // cột = số hành trình đi tới bước (cùng đơn vị với tỷ lệ thoát); số lần bấm thật nằm ở chú thích
         $maxEvents = max($maxEvents, $steps[$i]['bar']);
@@ -328,8 +328,8 @@ function dash_funnel_chart(array $steps, int $warnPercent): string
     ob_start(); ?>
     <div class="fc">
         <div class="fc-legend">
-            <span><i class="fc-key bar"></i><?= e(atr('Số hành trình')) ?></span>
-            <span><i class="fc-key line"></i><?= $unitGroup ? atr('Số phòng') : atr('Số thiết bị') ?></span>
+            <span><i class="fc-key bar"></i>Số hành trình</span>
+            <span><i class="fc-key line"></i><?= $unitGroup ? 'Số phòng' : 'Số thiết bị' ?></span>
         </div>
         <div class="fc-scroll">
             <div class="fc-wrap" style="min-width:<?= max(320, $count * 92) ?>px">
@@ -352,8 +352,8 @@ function dash_funnel_chart(array $steps, int $warnPercent): string
                             <?php
                             $barPct = $pct($step['bar'], $leftTop);
                             $inside = $barPct >= 14;
-                            $unit = ['view' => atr('lượt xem'), 'click' => atr('lần bấm')][$step['kind'] ?? ''] ?? atr('lượt');
-                            $title = $step['label'] . ': ' . atr('%s hành trình đi tới bước, %s %s thật, %s %s', number_format($step['events'], 0, ',', '.'), number_format((int)($step['raw'] ?? 0), 0, ',', '.'), $unit, number_format($step['devices'], 0, ',', '.'), $unitName);
+                            $unit = ['view' => 'lượt xem', 'click' => 'lần bấm'][$step['kind'] ?? ''] ?? 'lượt';
+                            $title = $step['label'] . ': ' . number_format($step['events'], 0, ',', '.') . ' hành trình đi tới bước, ' . number_format((int)($step['raw'] ?? 0), 0, ',', '.') . ' ' . $unit . ' thật, ' . number_format($step['devices'], 0, ',', '.') . ' ' . $unitName;
                             ?>
                             <div class="fc-col" style="left:<?= round($i * 100 / $count, 3) ?>%;width:<?= round(100 / $count, 3) ?>%" title="<?= e($title) ?>">
                                 <?php if ((int)$step['bar'] > 0): ?>
@@ -382,8 +382,8 @@ function dash_funnel_chart(array $steps, int $warnPercent): string
                         <?php $exit = $step['exit_rate'] ?? null; ?>
                         <div class="fc-step" style="width:<?= round(100 / $count, 3) ?>%">
                             <strong><?= e($step['label']) ?></strong>
-                            <span class="fc-raw"><?= e(atr('%s lần thao tác', number_format((int)$step['bar'], 0, ',', '.'))) ?></span>
-                            <small><?= e(atr('Tỷ lệ thoát (theo đơn)')) ?></small>
+                            <span class="fc-raw"><?= number_format((int)$step['bar'], 0, ',', '.') ?> lần thao tác</span>
+                            <small>Tỷ lệ thoát (theo đơn)</small>
                             <?php if ($exit === null): ?>
                                 <em>—</em>
                             <?php else: ?>
@@ -416,10 +416,8 @@ function dash_percent(?float $value): string
     return $value === null ? '—' : number_format($value, 1, ',', '') . '%';
 }
 
-admin_header(atr('Thống kê truy cập'));
-
+admin_header('Thống kê truy cập');
 ?>
-<?= atr_script() ?>
 <style>
     .trk-wrap {
         display: grid;
@@ -1510,22 +1508,22 @@ admin_header(atr('Thống kê truy cập'));
     <?php if ($message !== ''): ?><div class="alert" role="status"><?= e($message) ?></div><?php endif; ?>
     <?php if ($error !== ''): ?><div class="alert danger" role="alert"><?= e($error) ?></div><?php endif; ?>
     <?php if ($dataError !== ''): ?><div class="alert danger" role="alert"><?= e($dataError) ?></div><?php endif; ?>
-    <?php if (!$config['enabled']): ?><div class="alert" role="status"><?= e(atr('Tracking đang TẮT (enabled = false trong cấu hình). Web không ghi thêm log.')) ?></div><?php endif; ?>
+    <?php if (!$config['enabled']): ?><div class="alert" role="status">Tracking đang TẮT (enabled = false trong cấu hình). Web không ghi thêm log.</div><?php endif; ?>
 
     <form class="trk-card trk-filter" method="get">
-        <label><?= e(atr('Từ ngày')) ?><input type="date" name="from" value="<?= e($from) ?>"></label>
-        <label><?= e(atr('Đến ngày')) ?><input type="date" name="to" value="<?= e($to) ?>"></label>
+        <label>Từ ngày<input type="date" name="from" value="<?= e($from) ?>"></label>
+        <label>Đến ngày<input type="date" name="to" value="<?= e($to) ?>"></label>
         <button class="btn primary" type="submit">Xem</button>
-        <small class="field-hint"><?= e(atr('Giờ Việt Nam. Log thô giữ %s ngày.', (int)$config['retention_days'])) ?></small>
-        <span class="trk-live" id="trk-live" <?= ($to === $today && $config['live_refresh_seconds'] > 0) ? 'data-live-on="1" data-live-seconds="' . (int)$config['live_refresh_seconds'] . '"' : 'hidden' ?>>● <?= e(atr('Trực tiếp')) ?> <small id="trk-live-time"></small></span>
-        <button class="btn trk-open-config" type="button" id="trk-open-config">⚙ <?= e(atr('Cấu hình ghi log')) ?> <span class="trk-state <?= $config['enabled'] ? 'on' : 'off' ?>"><?= e($config['enabled'] ? atr('Đang bật') : atr('Đang tắt')) ?></span></button>
+        <small class="field-hint">Giờ Việt Nam. Log thô giữ <?= (int)$config['retention_days'] ?> ngày.</small>
+        <span class="trk-live" id="trk-live" <?= ($to === $today && $config['live_refresh_seconds'] > 0) ? 'data-live-on="1" data-live-seconds="' . (int)$config['live_refresh_seconds'] . '"' : 'hidden' ?>>● Trực tiếp <small id="trk-live-time"></small></span>
+        <button class="btn trk-open-config" type="button" id="trk-open-config">⚙ Cấu hình ghi log <span class="trk-state <?= $config['enabled'] ? 'on' : 'off' ?>"><?= $config['enabled'] ? 'Đang bật' : 'Đang tắt' ?></span></button>
     </form>
 
     <section class="trk-card ga-kpis" data-live="kpis">
-        <div class="ga-kpi"><span><?= e(atr('Số lượt xem trang')) ?></span><strong><?= dash_short($pageViews) ?></strong></div>
-        <div class="ga-kpi"><span><?= e(atr('Số lượt bấm nút')) ?></span><strong><?= dash_short($clicks) ?></strong></div>
-        <div class="ga-kpi"><span><?= e(atr('Số thiết bị khác nhau')) ?></span><strong><?= dash_short((int)$unique['devices']) ?></strong></div>
-        <div class="ga-kpi"><span><?= e(atr('Số tài khoản đăng nhập')) ?></span><strong><?= dash_short((int)$unique['members']) ?></strong></div>
+        <div class="ga-kpi"><span>Số lượt xem trang</span><strong><?= dash_short($pageViews) ?></strong></div>
+        <div class="ga-kpi"><span>Số lượt bấm nút</span><strong><?= dash_short($clicks) ?></strong></div>
+        <div class="ga-kpi"><span>Số thiết bị khác nhau</span><strong><?= dash_short((int)$unique['devices']) ?></strong></div>
+        <div class="ga-kpi"><span>Số tài khoản đăng nhập</span><strong><?= dash_short((int)$unique['members']) ?></strong></div>
     </section>
 
     <?php
@@ -1541,7 +1539,7 @@ admin_header(atr('Thống kê truy cập'));
                     <?php foreach ($funnelOptions as $value => $label): ?><option value="<?= e($value) ?>" <?= $value === $code ? 'selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?>
                 </select>
             </td>
-            <td class="trk-funnel-actions"><button type="button" class="btn small" data-up aria-label="<?= e(atr('Lên')) ?>">↑</button> <button type="button" class="btn small" data-remove aria-label="<?= e(atr('Xóa bước')) ?>"><?= e(atr('Xóa')) ?></button></td>
+            <td class="trk-funnel-actions"><button type="button" class="btn small" data-up aria-label="Lên">↑</button> <button type="button" class="btn small" data-remove aria-label="Xóa bước">Xóa</button></td>
         </tr>
     <?php return (string)ob_get_clean();
     };
@@ -1550,11 +1548,11 @@ admin_header(atr('Thống kê truy cập'));
     <div id="trk-funnels">
         <section class="trk-card trk-slider" id="trk-slider" data-open="<?= e($openFunnel) ?>">
             <div class="trk-slider-nav">
-                <button type="button" class="btn small" data-slide-prev aria-label="<?= e(atr('Phễu trước')) ?>">‹</button>
+                <button type="button" class="btn small" data-slide-prev aria-label="Phễu trước">‹</button>
                 <div class="trk-slider-tabs">
                     <?php foreach ($config['funnels'] as $tabIndex => $tabFunnel): ?><button type="button" class="trk-tab<?= $tabIndex === 0 ? ' active' : '' ?>" data-slide-to="<?= $tabIndex ?>" data-fid="<?= e($tabFunnel['id']) ?>"><?= e($tabFunnel['name']) ?></button><?php endforeach; ?>
                 </div>
-                <button type="button" class="btn small" data-slide-next aria-label="<?= e(atr('Phễu sau')) ?>">›</button>
+                <button type="button" class="btn small" data-slide-next aria-label="Phễu sau">›</button>
             </div>
             <div class="trk-track" id="trk-track">
                 <?php foreach ($config['funnels'] as $funnelConfig): ?>
@@ -1582,9 +1580,9 @@ admin_header(atr('Thống kê truy cập'));
                     <div class="trk-slide trk-funnel">
                         <div class="ga-head">
                             <h2><?= e($funnelConfig['name']) ?></h2>
-                            <button type="button" class="btn small" data-edit-funnel><?= e(atr('Sửa phễu')) ?></button>
+                            <button type="button" class="btn small" data-edit-funnel>Sửa phễu</button>
                         </div>
-                        <?php if (!$steps): ?><p><?= e(atr('Phễu này chưa có bước nào. Bấm "Sửa phễu" để chọn các bước.')) ?></p><?php else: ?>
+                        <?php if (!$steps): ?><p>Phễu này chưa có bước nào. Bấm "Sửa phễu" để chọn các bước.</p><?php else: ?>
                             <div class="trk-scroll" data-live="funnel-<?= e($funnelConfig['id']) ?>">
                                 <?= dash_funnel_chart($steps, (int)$config['exit_warn_percent']) ?>
                             </div>
@@ -1594,26 +1592,26 @@ admin_header(atr('Thống kê truy cập'));
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="do" value="save_funnel">
                                 <input type="hidden" name="fid" value="<?= e($funnelConfig['id']) ?>">
-                                <label class="trk-fedit-name"><?= e(atr('Tên phễu')) ?>
+                                <label class="trk-fedit-name">Tên phễu
                                     <input type="text" name="name" maxlength="60" value="<?= e($funnelConfig['name']) ?>">
                                 </label>
-                                <label class="trk-fedit-name"><?= e(atr('Đếm theo')) ?>
+                                <label class="trk-fedit-name">Đếm theo
                                     <select name="by">
-                                        <option value="device" <?= ($funnelConfig['by'] ?? 'device') === 'device' ? 'selected' : '' ?>><?= e(atr('Thiết bị (mỗi máy một hành trình)')) ?></option>
-                                        <option value="group" <?= ($funnelConfig['by'] ?? 'device') === 'group' ? 'selected' : '' ?>><?= e(atr('Phòng đơn nhóm (cả nhóm là một hành trình, chỉ tính thao tác có mã phòng)')) ?></option>
+                                        <option value="device" <?= ($funnelConfig['by'] ?? 'device') === 'device' ? 'selected' : '' ?>>Thiết bị (mỗi máy một hành trình)</option>
+                                        <option value="group" <?= ($funnelConfig['by'] ?? 'device') === 'group' ? 'selected' : '' ?>>Phòng đơn nhóm (cả nhóm là một hành trình, chỉ tính thao tác có mã phòng)</option>
                                     </select>
                                 </label>
                                 <div class="trk-scroll">
                                     <table class="trk-table">
                                         <thead>
                                             <tr>
-                                                <label class="trk-fedit-name"><?= e(atr('Đếm theo')) ?>
+                                                <label class="trk-fedit-name">Đếm theo
                                                     <select name="by">
-                                                        <option value="device" <?= ($funnelConfig['by'] ?? 'device') === 'device' ? 'selected' : '' ?>><?= e(atr('Thiết bị (mỗi máy một hành trình)')) ?></option>
-                                                        <option value="group" <?= ($funnelConfig['by'] ?? 'device') === 'group' ? 'selected' : '' ?>><?= e(atr('Phòng đơn nhóm (cả nhóm là một hành trình, chỉ tính thao tác có mã phòng)')) ?></option>
+                                                        <option value="device" <?= ($funnelConfig['by'] ?? 'device') === 'device' ? 'selected' : '' ?>>Thiết bị (mỗi máy một hành trình)</option>
+                                                        <option value="group" <?= ($funnelConfig['by'] ?? 'device') === 'group' ? 'selected' : '' ?>>Phòng đơn nhóm (cả nhóm là một hành trình, chỉ tính thao tác có mã phòng)</option>
                                                     </select>
                                                 </label>
-                                                <th><?= e(atr('Bước (chọn thao tác, theo thứ tự khách đi qua)')) ?></th>
+                                                <th>Bước (chọn thao tác, theo thứ tự khách đi qua)</th>
                                                 <th></th>
                                             </tr>
                                         </thead>
@@ -1623,15 +1621,15 @@ admin_header(atr('Thống kê truy cập'));
                                     </table>
                                 </div>
                                 <p>
-                                    <button type="button" class="btn small" data-add-step><?= e(atr('+ Thêm bước')) ?></button>
-                                    <button type="submit" class="btn primary"><?= e(atr('Lưu phễu')) ?></button>
+                                    <button type="button" class="btn small" data-add-step>+ Thêm bước</button>
+                                    <button type="submit" class="btn primary">Lưu phễu</button>
                                 </p>
                             </form>
-                            <form method="post" onsubmit="return confirm(atr('Xóa phễu này?'));">
+                            <form method="post" onsubmit="return confirm('Xóa phễu này?');">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="do" value="delete_funnel">
                                 <input type="hidden" name="fid" value="<?= e($funnelConfig['id']) ?>">
-                                <button type="submit" class="btn small"><?= e(atr('Xóa phễu')) ?></button>
+                                <button type="submit" class="btn small">Xóa phễu</button>
                             </form>
                         </div>
                     </div>
@@ -1641,9 +1639,9 @@ admin_header(atr('Thống kê truy cập'));
                 <form method="post">
                     <?= csrf_field() ?>
                     <input type="hidden" name="do" value="add_funnel">
-                    <button type="submit" class="btn primary"><?= e(atr('+ Thêm phễu')) ?></button>
+                    <button type="submit" class="btn primary">+ Thêm phễu</button>
                 </form>
-                <small class="field-hint"><?= e(atr('Mỗi lượt là một hành trình đi đúng thứ tự các bước (bấm lặp lại cùng một bước không tính thêm; nếu khách nhảy cóc tới bước sau thì các bước ở giữa vẫn tính là đã đi qua), nên số lượt luôn giảm dần qua các bước; tỷ lệ thoát tính theo số lượt này. Cột và tỷ lệ thoát cùng tính theo hành trình; số lần bấm thật xem ở chú thích khi rê chuột. Đường là số thiết bị (hoặc số phòng nếu phễu đếm theo phòng) đã đi tới bước. Thao tác mới thêm ở phần cấu hình bên dưới cần lưu trước thì mới chọn được ở đây.')) ?></small>
+                <small class="field-hint">Mỗi lượt là một hành trình đi đúng thứ tự các bước (bấm lặp lại cùng một bước không tính thêm; nếu khách nhảy cóc tới bước sau thì các bước ở giữa vẫn tính là đã đi qua), nên số lượt luôn giảm dần qua các bước; tỷ lệ thoát tính theo số lượt này. Cột và tỷ lệ thoát cùng tính theo hành trình; số lần bấm thật xem ở chú thích khi rê chuột. Đường là số thiết bị (hoặc số phòng nếu phễu đếm theo phòng) đã đi tới bước. Thao tác mới thêm ở phần cấu hình bên dưới cần lưu trước thì mới chọn được ở đây.</small>
             </div>
         </section>
         <table style="display:none">
@@ -1733,28 +1731,28 @@ admin_header(atr('Thống kê truy cập'));
 
     <section class="trk-card">
         <div class="ga-head">
-            <h2 style="margin:0"><?= e(atr('Chi tiết theo trang / chức năng')) ?></h2>
-            <a class="btn small" href="<?= e('?' . http_build_query(['export' => 'detail', 'from' => $from, 'to' => $to])) ?>"><?= e(atr('Xuất Excel')) ?></a>
+            <h2 style="margin:0">Chi tiết theo trang / chức năng</h2>
+            <a class="btn small" href="<?= e('?' . http_build_query(['export' => 'detail', 'from' => $from, 'to' => $to])) ?>">Xuất Excel</a>
         </div>
         <div class="trk-scroll" data-live="detail">
             <table class="trk-table">
                 <thead>
                     <tr>
-                        <th><?= e(atr('Loại')) ?></th>
-                        <th><?= e(atr('Trang / chức năng')) ?></th>
-                        <th class="num"><?= e(atr('Lượt')) ?></th>
+                        <th>Loại</th>
+                        <th>Trang / chức năng</th>
+                        <th class="num">Lượt</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php foreach (dash_detail_rows($totals) as $row): ?>
                         <tr<?= (int)$row['total'] === 0 ? ' class="trk-zero"' : '' ?>>
-                            <td><?= (int)$row['event_type'] === 1 ? atr('Xem trang') : atr('Bấm nút') ?></td>
+                            <td><?= (int)$row['event_type'] === 1 ? 'Xem trang' : 'Bấm nút' ?></td>
                             <td><?= e(dash_event_label($row)) ?></td>
                             <td class="num"><?= number_format((int)$row['total']) ?></td>
                             </tr>
                         <?php endforeach; ?>
                         <?php if (!$config['rules']): ?><tr>
-                                <td colspan="3"><?= e(atr('Chưa khai báo thao tác nào.')) ?></td>
+                                <td colspan="3">Chưa khai báo thao tác nào.</td>
                             </tr><?php endif; ?>
                 </tbody>
             </table>
@@ -1762,14 +1760,14 @@ admin_header(atr('Thống kê truy cập'));
     </section>
 
     <section class="trk-card">
-        <h2><?= e(atr('Theo từng ngày')) ?></h2>
+        <h2>Theo từng ngày</h2>
         <div class="trk-scroll" data-live="daily">
             <table class="trk-table">
                 <thead>
                     <tr>
-                        <th><?= e(atr('Ngày')) ?></th>
-                        <th class="num"><?= e(atr('Lượt xem trang')) ?></th>
-                        <th class="num"><?= e(atr('Lượt bấm nút')) ?></th>
+                        <th>Ngày</th>
+                        <th class="num">Lượt xem trang</th>
+                        <th class="num">Lượt bấm nút</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -1781,7 +1779,7 @@ admin_header(atr('Thống kê truy cập'));
                         </tr>
                     <?php endforeach; ?>
                     <?php if (!$series): ?><tr>
-                            <td colspan="3"><?= e(atr('Chưa có dữ liệu.')) ?></td>
+                            <td colspan="3">Chưa có dữ liệu.</td>
                         </tr><?php endif; ?>
                 </tbody>
             </table>
@@ -1837,12 +1835,12 @@ admin_header(atr('Thống kê truy cập'));
                             restoreSort(box, state);
                         });
                         var now = new Date();
-                        stamp.textContent = tr('cập nhật %s', now.toLocaleTimeString('vi-VN'));
+                        stamp.textContent = 'cập nhật ' + now.toLocaleTimeString('vi-VN');
                         badge.className = 'trk-live';
                     })
                     .catch(function() {
                         badge.className = 'trk-live fail';
-                        stamp.textContent = tr('mất kết nối, đang thử lại');
+                        stamp.textContent = 'mất kết nối, đang thử lại';
                     })
                     .then(function() {
                         busy = false;
@@ -1853,7 +1851,7 @@ admin_header(atr('Thống kê truy cập'));
             document.addEventListener('visibilitychange', function() {
                 if (document.hidden) {
                     badge.className = 'trk-live paused';
-                    stamp.textContent = tr('tạm dừng (tab đang ẩn)');
+                    stamp.textContent = 'tạm dừng (tab đang ẩn)';
                 } else {
                     refresh();
                 }
@@ -1862,23 +1860,23 @@ admin_header(atr('Thống kê truy cập'));
     </script>
 
     <!-- <section class="trk-card">
-        <h2><?= e(atr('Tra cứu thao tác cuối')) ?></h2>
+        <h2>Tra cứu thao tác cuối</h2>
         <form class="trk-filter" method="get">
             <input type="hidden" name="from" value="<?= e($from) ?>">
             <input type="hidden" name="to" value="<?= e($to) ?>">
-            <label><?= e(atr('Mã thiết bị (32 ký tự)')) ?><input type="text" name="device" value="<?= e($lookupDevice) ?>" maxlength="36" size="36" class="trk-mono"></label>
-            <label><?= e(atr('hoặc ID tài khoản')) ?><input type="number" name="member" value="<?= $lookupMember > 0 ? $lookupMember : '' ?>" min="1"></label>
-            <button class="btn" type="submit"><?= e(atr('Tra cứu')) ?></button>
+            <label>Mã thiết bị (32 ký tự)<input type="text" name="device" value="<?= e($lookupDevice) ?>" maxlength="36" size="36" class="trk-mono"></label>
+            <label>hoặc ID tài khoản<input type="number" name="member" value="<?= $lookupMember > 0 ? $lookupMember : '' ?>" min="1"></label>
+            <button class="btn" type="submit">Tra cứu</button>
         </form>
         <?php if (($lookupDevice !== '' || $lookupMember > 0)): ?>
             <div class="trk-scroll" style="margin-top:12px">
                 <table class="trk-table">
                     <thead>
                         <tr>
-                            <th><?= e(atr('Thời điểm')) ?></th>
-                            <th><?= e(atr('Thao tác')) ?></th>
-                            <th><?= e(atr('Tài khoản')) ?></th>
-                            <th><?= e(atr('Thiết bị')) ?></th>
+                            <th>Thời điểm</th>
+                            <th>Thao tác</th>
+                            <th>Tài khoản</th>
+                            <th>Thiết bị</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -1891,12 +1889,12 @@ admin_header(atr('Thống kê truy cập'));
                             </tr>
                         <?php endforeach; ?>
                         <?php if (!$lookup): ?><tr>
-                                <td colspan="4"><?= e(atr('Không có log (hoặc đã quá thời hạn giữ).')) ?></td>
+                                <td colspan="4">Không có log (hoặc đã quá thời hạn giữ).</td>
                             </tr><?php endif; ?>
                     </tbody>
                 </table>
             </div>
-            <small class="field-hint"><?= e(atr('Dòng đầu tiên là thao tác cuối. Hiển thị tối đa 50 thao tác gần nhất.')) ?></small>
+            <small class="field-hint">Dòng đầu tiên là thao tác cuối. Hiển thị tối đa 50 thao tác gần nhất.</small>
         <?php endif; ?>
     </section> -->
 
@@ -1908,67 +1906,67 @@ admin_header(atr('Thống kê truy cập'));
         'bolt' => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M9 1.5 3.5 9H8l-1 5.5L12.5 7H8z"/></svg>',
     ];
     $kindMeta = [
-        'view' => [atr('Truy cập trang'), 'doc', 'view'],
-        'click' => [atr('Nhấn phần tử'), 'pointer', 'click'],
-        'minigame' => [atr('Sự kiện nghiệp vụ'), 'bolt', 'biz'],
-        'order' => [atr('Sự kiện nghiệp vụ'), 'bolt', 'biz'],
+        'view' => ['Truy cập trang', 'doc', 'view'],
+        'click' => ['Nhấn phần tử', 'pointer', 'click'],
+        'minigame' => ['Sự kiện nghiệp vụ', 'bolt', 'biz'],
+        'order' => ['Sự kiện nghiệp vụ', 'bolt', 'biz'],
     ];
     $globalDedupe = (int)($formConfig['dedupe_seconds'] ?? 60);
     $renderRule = function (array $item) use ($icons, $kindMeta, $globalDedupe): string {
         $item += ['enabled' => true, 'dedupe_seconds' => null];
         $meta = $kindMeta[$item['kind']] ?? $kindMeta['view'];
         $mode = $item['dedupe_seconds'] === null ? 'default' : ((int)$item['dedupe_seconds'] === 0 ? 'off' : 'custom');
-        $dedupeText = $mode === 'default' ? ($globalDedupe > 0 ? atr('Mặc định (%s giây)', $globalDedupe) : atr('Mặc định (không chống trùng)')) : ($mode === 'off' ? atr('Không chống trùng') : atr('%s giây', (int)$item['dedupe_seconds']));
+        $dedupeText = $mode === 'default' ? ($globalDedupe > 0 ? 'Mặc định (' . $globalDedupe . ' giây)' : 'Mặc định (không chống trùng)') : ($mode === 'off' ? 'Không chống trùng' : (int)$item['dedupe_seconds'] . ' giây');
         ob_start(); ?>
         <div class="tc-row" data-kind="<?= e($item['kind']) ?>" data-group="<?= e($meta[2]) ?>" data-off="<?= $item['enabled'] ? '0' : '1' ?>">
             <input type="hidden" name="rules_code[]" value="<?= e($item['code']) ?>">
             <input type="hidden" name="rules_enabled[]" value="<?= $item['enabled'] ? '1' : '0' ?>" data-f="enabled">
             <div class="tc-main">
-                <div class="tc-name"><strong data-s="label"><?= e($item['label'] !== '' ? $item['label'] : atr('Chưa đặt tên')) ?></strong><small class="trk-mono" data-s="url"><?= e($item['url']) ?></small></div>
+                <div class="tc-name"><strong data-s="label"><?= e($item['label'] !== '' ? $item['label'] : 'Chưa đặt tên') ?></strong><small class="trk-mono" data-s="url"><?= e($item['url']) ?></small></div>
                 <div class="tc-kind"><span data-s="icon"><?= $icons[$meta[1]] ?></span><span data-s="kind"><?= e($meta[0]) ?></span></div>
                 <div class="tc-dedupe" data-s="dedupe"><?= e($dedupeText) ?></div>
-                <button type="button" class="tc-toggle" data-toggle aria-label="<?= e(atr('Bật / tắt thao tác')) ?>">✓</button>
-                <button type="button" class="tc-edit" data-edit aria-label="<?= e(atr('Sửa thao tác')) ?>"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                <button type="button" class="tc-toggle" data-toggle aria-label="Bật / tắt thao tác">✓</button>
+                <button type="button" class="tc-edit" data-edit aria-label="Sửa thao tác"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
                         <path d="M3 17l1-4L14.5 2.5l2.5 2.5L6.5 15.5z" />
                         <path d="M12.5 4.5l3 3" />
                     </svg></button>
             </div>
             <dialog class="tc-edit-dialog">
-                <h3><?= e(atr('Sửa thao tác')) ?></h3>
-                <label class="tc-field"><?= e(atr('Mô tả (hành vi)')) ?>
-                    <input type="text" name="rules_label[]" data-f="label" value="<?= e($item['label']) ?>" placeholder="<?= e(atr('Thêm nước vào giỏ')) ?>" maxlength="100">
+                <h3>Sửa thao tác</h3>
+                <label class="tc-field">Mô tả (hành vi)
+                    <input type="text" name="rules_label[]" data-f="label" value="<?= e($item['label']) ?>" placeholder="Thêm nước vào giỏ" maxlength="100">
                 </label>
                 <label class="tc-field">URL
                     <input type="text" name="rules_url[]" data-f="url" value="<?= e($item['url']) ?>" placeholder="/product" maxlength="200" class="trk-mono">
                 </label>
-                <label class="tc-field"><?= e(atr('Loại sự kiện')) ?>
+                <label class="tc-field">Loại sự kiện
                     <select name="rules_kind[]" data-f="kind">
-                        <option value="view" <?= $item['kind'] === 'view' ? 'selected' : '' ?>><?= e(atr('Truy cập trang')) ?></option>
-                        <option value="click" <?= $item['kind'] === 'click' ? 'selected' : '' ?>><?= e(atr('Nhấn vào phần tử')) ?></option>
-                        <option value="minigame" <?= $item['kind'] === 'minigame' ? 'selected' : '' ?>><?= e(atr('Chơi mini-game (tự đếm lượt lật thẻ đầu)')) ?></option>
-                        <option value="order" <?= $item['kind'] === 'order' ? 'selected' : '' ?>><?= e(atr('Đặt hàng thành công (server ghi)')) ?></option>
+                        <option value="view" <?= $item['kind'] === 'view' ? 'selected' : '' ?>>Truy cập trang</option>
+                        <option value="click" <?= $item['kind'] === 'click' ? 'selected' : '' ?>>Nhấn vào phần tử</option>
+                        <option value="minigame" <?= $item['kind'] === 'minigame' ? 'selected' : '' ?>>Chơi mini-game (tự đếm lượt lật thẻ đầu)</option>
+                        <option value="order" <?= $item['kind'] === 'order' ? 'selected' : '' ?>>Đặt hàng thành công (server ghi)</option>
                     </select>
                 </label>
                 <div class="tc-field tc-selcell">
-                    <span><?= e(atr('Phần tử cần theo dõi (mỗi dòng một phần tử, bấm vào phần tử nào cũng tính 1 lượt)')) ?></span>
+                    <span>Phần tử cần theo dõi (mỗi dòng một phần tử, bấm vào phần tử nào cũng tính 1 lượt)</span>
                     <div class="tc-pickline">
-                        <textarea name="rules_selector[]" data-f="selector" rows="3" placeholder="<?= e(atr('Chưa chọn phần tử')) ?>" class="trk-mono"><?= e($item['selector']) ?></textarea>
-                        <button type="button" class="btn small" data-pick><?= e(atr('Chọn trên web')) ?></button>
+                        <textarea name="rules_selector[]" data-f="selector" rows="3" placeholder="Chưa chọn phần tử" class="trk-mono"><?= e($item['selector']) ?></textarea>
+                        <button type="button" class="btn small" data-pick>Chọn trên web</button>
                     </div>
                     <span class="tc-pick-note" data-pick-note></span>
                 </div>
-                <label class="tc-field"><?= e(atr('Chống trùng')) ?>
+                <label class="tc-field">Chống trùng
                     <select name="rules_dedupe_mode[]" data-f="mode">
-                        <option value="default" <?= $mode === 'default' ? 'selected' : '' ?>><?= e(atr('Theo cài đặt chung')) ?></option>
-                        <option value="off" <?= $mode === 'off' ? 'selected' : '' ?>><?= e(atr('Không chống trùng (ghi mọi lần)')) ?></option>
-                        <option value="custom" <?= $mode === 'custom' ? 'selected' : '' ?>><?= e(atr('Theo số giây riêng')) ?></option>
+                        <option value="default" <?= $mode === 'default' ? 'selected' : '' ?>>Theo cài đặt chung</option>
+                        <option value="off" <?= $mode === 'off' ? 'selected' : '' ?>>Không chống trùng (ghi mọi lần)</option>
+                        <option value="custom" <?= $mode === 'custom' ? 'selected' : '' ?>>Theo số giây riêng</option>
                     </select>
                 </label>
-                <label class="tc-field tc-dedupe-sec" <?= $mode === 'custom' ? '' : 'hidden' ?>><?= e(atr('Số giây chống trùng')) ?>
+                <label class="tc-field tc-dedupe-sec" <?= $mode === 'custom' ? '' : 'hidden' ?>>Số giây chống trùng
                     <input type="number" name="rules_dedupe_sec[]" data-f="sec" min="1" max="86400" value="<?= $mode === 'custom' ? (int)$item['dedupe_seconds'] : '' ?>">
                 </label>
                 <div class="tc-edit-actions">
-                    <button type="button" class="btn" data-remove><?= e(atr('Xóa thao tác')) ?></button>
+                    <button type="button" class="btn" data-remove>Xóa thao tác</button>
                     <button type="button" class="btn primary" data-done>Xong</button>
                 </div>
             </dialog>
@@ -1982,12 +1980,12 @@ admin_header(atr('Thống kê truy cập'));
     <dialog id="trk-config-dialog" class="trk-dialog">
         <div class="tc-head">
             <div>
-                <h2><?= e(atr('Cấu hình ghi log')) ?></h2>
-                <p><?= e(atr('Quản lý hành vi và dữ liệu khách hàng')) ?></p>
+                <h2>Cấu hình ghi log</h2>
+                <p>Quản lý hành vi và dữ liệu khách hàng</p>
             </div>
             <div style="display:flex;align-items:center;gap:10px">
-                <span class="tc-status <?= !empty($formConfig['enabled']) ? '' : 'off' ?>" id="tc-status"><i></i><span><?= !empty($formConfig['enabled']) ? atr('Đang hoạt động') : atr('Đang tắt') ?></span></span>
-                <button type="button" class="btn small" id="trk-close-config" aria-label="<?= e(atr('Đóng')) ?>">✕</button>
+                <span class="tc-status <?= !empty($formConfig['enabled']) ? '' : 'off' ?>" id="tc-status"><i></i><span><?= !empty($formConfig['enabled']) ? 'Đang hoạt động' : 'Đang tắt' ?></span></span>
+                <button type="button" class="btn small" id="trk-close-config" aria-label="Đóng">✕</button>
             </div>
         </div>
         <?php if ($error !== '' && $formConfig !== null): ?><div class="alert danger" role="alert" style="margin-top:10px"><?= e($error) ?></div><?php endif; ?>
@@ -1996,29 +1994,29 @@ admin_header(atr('Thống kê truy cập'));
             <input type="hidden" name="do" value="save_config">
 
             <div class="tc-tabs" role="tablist">
-                <button type="button" class="tc-tab active" data-tab="rules" role="tab"><?= e(atr('Thao tác ghi log')) ?></button>
-                <button type="button" class="tc-tab" data-tab="general" role="tab"><?= e(atr('Cấu hình chung')) ?></button>
+                <button type="button" class="tc-tab active" data-tab="rules" role="tab">Thao tác ghi log</button>
+                <button type="button" class="tc-tab" data-tab="general" role="tab">Cấu hình chung</button>
             </div>
 
             <div class="tc-panel" data-panel="rules">
                 <div class="tc-stats">
-                    <div><span><?= e(atr('Tổng cấu hình')) ?></span><b id="tc-total"><?= count($formConfig['rules']) ?></b></div>
-                    <div><span><?= e(atr('Đang kích hoạt')) ?></span><b id="tc-on"><?= $enabledCount ?></b></div>
-                    <div><span><?= e(atr('Đã tắt')) ?></span><b id="tc-off"><?= count($formConfig['rules']) - $enabledCount ?></b></div>
+                    <div><span>Tổng cấu hình</span><b id="tc-total"><?= count($formConfig['rules']) ?></b></div>
+                    <div><span>Đang kích hoạt</span><b id="tc-on"><?= $enabledCount ?></b></div>
+                    <div><span>Đã tắt</span><b id="tc-off"><?= count($formConfig['rules']) - $enabledCount ?></b></div>
                 </div>
                 <div class="tc-toolbar">
-                    <input type="search" id="tc-search" placeholder="<?= e(atr('Tìm theo tên hoặc URL...')) ?>">
-                    <select id="tc-filter" aria-label="<?= e(atr('Lọc theo loại sự kiện')) ?>">
-                        <option value="all"><?= e(atr('Tất cả sự kiện')) ?></option>
-                        <option value="view"><?= e(atr('Truy cập trang')) ?></option>
-                        <option value="click"><?= e(atr('Nhấn phần tử')) ?></option>
-                        <option value="biz"><?= e(atr('Sự kiện nghiệp vụ')) ?></option>
+                    <input type="search" id="tc-search" placeholder="Tìm theo tên hoặc URL...">
+                    <select id="tc-filter" aria-label="Lọc theo loại sự kiện">
+                        <option value="all">Tất cả sự kiện</option>
+                        <option value="view">Truy cập trang</option>
+                        <option value="click">Nhấn phần tử</option>
+                        <option value="biz">Sự kiện nghiệp vụ</option>
                     </select>
                     <div class="tc-toolbar-actions">
-                        <button type="button" class="tc-black" data-add><?= e(atr('＋ Thêm thao tác')) ?></button>
-                        <label class="tc-outline" for="tc-import-file"><?= e(atr('Nhập JSON')) ?></label>
+                        <button type="button" class="tc-black" data-add>＋ Thêm thao tác</button>
+                        <label class="tc-outline" for="tc-import-file">Nhập JSON</label>
                         <details class="tc-export">
-                            <summary class="tc-outline"><?= e(atr('Xuất cấu hình ▾')) ?></summary>
+                            <summary class="tc-outline">Xuất cấu hình ▾</summary>
                             <div class="tc-export-menu">
                                 <a href="?export=config&amp;format=xlsx">Excel (.xlsx)</a>
                                 <a href="?export=config&amp;format=json">JSON (.json)</a>
@@ -2026,29 +2024,29 @@ admin_header(atr('Thống kê truy cập'));
                         </details>
                     </div>
                 </div>
-                <div class="tc-list-head"><span><?= e(atr('Hành vi / URL')) ?></span><span><?= e(atr('Loại sự kiện')) ?></span><span><?= e(atr('Chống trùng')) ?></span><span><?= e(atr('Bật')) ?></span><span></span></div>
+                <div class="tc-list-head"><span>Hành vi / URL</span><span>Loại sự kiện</span><span>Chống trùng</span><span>Bật</span><span></span></div>
                 <div id="tc-rows">
                     <?php foreach ($formConfig['rules'] as $item): ?><?= $renderRule($item) ?><?php endforeach; ?>
                 </div>
-                <div class="tc-empty" id="tc-empty" hidden><?= e(atr('Không có thao tác phù hợp.')) ?></div>
+                <div class="tc-empty" id="tc-empty" hidden>Không có thao tác phù hợp.</div>
             </div>
 
             <div class="tc-panel" data-panel="general" hidden>
                 <div class="trk-group">
-                    <label class="toggle-row"><input type="checkbox" name="enabled" value="1" id="tc-enabled" <?= !empty($formConfig['enabled']) ? 'checked' : '' ?>> <?= e(atr('Bật ghi log')) ?></label>
+                    <label class="toggle-row"><input type="checkbox" name="enabled" value="1" id="tc-enabled" <?= !empty($formConfig['enabled']) ? 'checked' : '' ?>> Bật ghi log</label>
                     <div class="trk-two">
-                        <label><?= e(atr('Giữ log thô (ngày)')) ?><input type="number" name="retention_days" min="1" max="3650" value="<?= (int)$formConfig['retention_days'] ?>"></label>
-                        <label><?= e(atr('Tối đa event mỗi thiết bị mỗi phút')) ?><input type="number" name="max_events_per_device_per_min" min="1" max="10000" value="<?= (int)$formConfig['max_events_per_device_per_min'] ?>"></label>
-                        <label><?= e(atr('Thời gian chống trùng chung (giây, 0 = tắt)')) ?><input type="number" name="dedupe_seconds" id="tc-global-dedupe" min="0" max="86400" value="<?= $globalDedupe ?>"></label>
-                        <label><?= e(atr('Cảnh báo tỷ lệ thoát từ (%, 0 = tắt)')) ?><input type="number" name="exit_warn_percent" min="0" max="100" value="<?= (int)($formConfig['exit_warn_percent'] ?? 30) ?>"></label>
-                        <label><?= e(atr('Tự cập nhật dashboard mỗi (giây, 0 = tắt)')) ?><input type="number" name="live_refresh_seconds" min="0" max="3600" value="<?= (int)($formConfig['live_refresh_seconds'] ?? 10) ?>"></label>
+                        <label>Giữ log thô (ngày)<input type="number" name="retention_days" min="1" max="3650" value="<?= (int)$formConfig['retention_days'] ?>"></label>
+                        <label>Tối đa event mỗi thiết bị mỗi phút<input type="number" name="max_events_per_device_per_min" min="1" max="10000" value="<?= (int)$formConfig['max_events_per_device_per_min'] ?>"></label>
+                        <label>Thời gian chống trùng chung (giây, 0 = tắt)<input type="number" name="dedupe_seconds" id="tc-global-dedupe" min="0" max="86400" value="<?= $globalDedupe ?>"></label>
+                        <label>Cảnh báo tỷ lệ thoát từ (%, 0 = tắt)<input type="number" name="exit_warn_percent" min="0" max="100" value="<?= (int)($formConfig['exit_warn_percent'] ?? 30) ?>"></label>
+                        <label>Tự cập nhật dashboard mỗi (giây, 0 = tắt)<input type="number" name="live_refresh_seconds" min="0" max="3600" value="<?= (int)($formConfig['live_refresh_seconds'] ?? 10) ?>"></label>
                     </div>
                 </div>
             </div>
 
             <div class="trk-savebar">
-                <button class="btn primary" type="submit"><?= e(atr('Lưu cấu hình')) ?></button>
-                <button class="btn" type="button" id="trk-cancel-config"><?= e(atr('Đóng')) ?></button>
+                <button class="btn primary" type="submit">Lưu cấu hình</button>
+                <button class="btn" type="button" id="trk-cancel-config">Đóng</button>
             </div>
         </form>
 
@@ -2067,10 +2065,10 @@ admin_header(atr('Thống kê truy cập'));
             var rowsBox = document.getElementById('tc-rows');
             var activeRow = null;
             var KIND = {
-                view: [tr('Truy cập trang'), 'doc', 'view'],
-                click: [tr('Nhấn phần tử'), 'pointer', 'click'],
-                minigame: [tr('Sự kiện nghiệp vụ'), 'bolt', 'biz'],
-                order: [tr('Sự kiện nghiệp vụ'), 'bolt', 'biz']
+                view: ['Truy cập trang', 'doc', 'view'],
+                click: ['Nhấn phần tử', 'pointer', 'click'],
+                minigame: ['Sự kiện nghiệp vụ', 'bolt', 'biz'],
+                order: ['Sự kiện nghiệp vụ', 'bolt', 'biz']
             };
             var ICON = <?= json_encode($icons, JSON_UNESCAPED_SLASHES) ?>;
 
@@ -2102,7 +2100,7 @@ admin_header(atr('Thống kê truy cập'));
         if (importFile) {
             importFile.addEventListener('change', function() {
                 if (!importFile.files.length) return;
-                if (confirm(tr('Nhập file "%s" sẽ GHI ĐÈ toàn bộ cấu hình ghi log hiện tại (thao tác, phễu, cài đặt chung). Tiếp tục?', importFile.files[0].name))) {
+                if (confirm('Nhập file "' + importFile.files[0].name + '" sẽ GHI ĐÈ toàn bộ cấu hình ghi log hiện tại (thao tác, phễu, cài đặt chung). Tiếp tục?')) {
                     window.removeEventListener('beforeunload', warnLeave);
                     importFile.form.submit();
                 } else {
@@ -2143,10 +2141,10 @@ admin_header(atr('Thống kê truy cập'));
             var mode = field(row, 'mode').value;
             var seconds = parseInt(field(row, 'sec').value, 10) || 0;
             var text;
-            if (mode === 'off') text = tr('Không chống trùng');
-            else if (mode === 'custom') text = tr('%s giây', seconds);
-            else text = globalDedupe() > 0 ? tr('Mặc định (%s giây)', globalDedupe()) : tr('Mặc định (không chống trùng)');
-            row.querySelector('[data-s="label"]').textContent = label !== '' ? label : tr('Chưa đặt tên');
+            if (mode === 'off') text = 'Không chống trùng';
+            else if (mode === 'custom') text = seconds + ' giây';
+            else text = globalDedupe() > 0 ? 'Mặc định (' + globalDedupe() + ' giây)' : 'Mặc định (không chống trùng)';
+            row.querySelector('[data-s="label"]').textContent = label !== '' ? label : 'Chưa đặt tên';
             row.querySelector('[data-s="url"]').textContent = field(row, 'url').value.trim();
             row.querySelector('[data-s="kind"]').textContent = meta[0];
             row.querySelector('[data-s="icon"]').innerHTML = ICON[meta[1]];
@@ -2206,7 +2204,7 @@ admin_header(atr('Thống kê truy cập'));
         enabledBox.addEventListener('change', function() {
             var status = document.getElementById('tc-status');
             status.classList.toggle('off', !enabledBox.checked);
-            status.querySelector('span').textContent = enabledBox.checked ? tr('Đang hoạt động') : tr('Đang tắt');
+            status.querySelector('span').textContent = enabledBox.checked ? 'Đang hoạt động' : 'Đang tắt';
         });
         document.getElementById('tc-global-dedupe').addEventListener('input', refreshAll);
 
@@ -2242,7 +2240,7 @@ admin_header(atr('Thống kê truy cập'));
                 applyFilter();
                 closeDialog(row.querySelector('dialog'));
             } else if (target.closest('[data-remove]')) {
-                if (!confirm(tr('Xóa thao tác này?'))) return;
+                if (!confirm('Xóa thao tác này?')) return;
                 closeDialog(row.querySelector('dialog'));
                 row.remove();
                 applyFilter();
@@ -2250,7 +2248,7 @@ admin_header(atr('Thống kê truy cập'));
             } else if (target.closest('[data-pick]')) {
                 var url = field(row, 'url').value.trim();
                 if (url === '') {
-                    alert(tr('Hãy nhập URL của trang trước.'));
+                    alert('Hãy nhập URL của trang trước.');
                     return;
                 }
                 activeRow = row;
@@ -2292,9 +2290,9 @@ admin_header(atr('Thống kê truy cập'));
             input.value = lines.join('\n');
             markDirty();
             var note = activeRow.querySelector('[data-pick-note]');
-            if (note) note.textContent = tr('Đã thêm %s (tổng %s phần tử, bấm vào phần tử nào cũng tính 1 lượt).', data.text ? '"' + data.text + '"' : tr('phần tử'), lines.length);
+            if (note) note.textContent = 'Đã thêm' + (data.text ? ' "' + data.text + '"' : ' phần tử') + ' (tổng ' + lines.length + ' phần tử, bấm vào phần tử nào cũng tính 1 lượt).';
             var label = field(activeRow, 'label');
-            if (label && label.value.trim() === '' && data.text) label.value = tr('Bấm %s', data.text);
+            if (label && label.value.trim() === '' && data.text) label.value = 'Bấm ' + data.text;
             refreshRow(activeRow);
             activeRow.classList.add('trk-flash');
             setTimeout(function(row) {

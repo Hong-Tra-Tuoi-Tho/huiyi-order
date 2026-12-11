@@ -33,15 +33,11 @@ INSERT IGNORE INTO voucher_type (type_key, label_vi, label_en, label_zh, group_k
 
 CREATE TABLE IF NOT EXISTS vouchers (
   id             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-  parent_id      BIGINT UNSIGNED NULL,                  -- mã con phát từ voucher mẫu; NULL = mã cha
   code           VARCHAR(50) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, -- mã khách nhập, lưu IN HOA và đã trim
   type           VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, -- khóa ngoại sang voucher_type.type_key
-  description_vi TEXT NULL,                            -- mô tả mã, không bắt buộc
-  description_en TEXT NULL,
-  description_zh TEXT NULL,
-  value         BIGINT UNSIGNED NOT NULL,             -- ý nghĩa theo type, xem voucher_types() trong lib/voucher.php
-                                                       -- percent: 1..100 (%) | fixed: số tiền | discount_item: số tiền giảm mỗi ly | combo_price: giá cố định
-                                                       -- freeship: số tiền ship giảm tối đa | gift, buy_x_get_y: luôn 1 (phần thưởng nằm ở voucher_rewards)
+  value          BIGINT UNSIGNED NOT NULL,             -- ý nghĩa theo type, xem voucher_types() trong lib/voucher.php
+                                                       -- percent/discount_item: 1..100 (%) | fixed: số tiền | combo_price: giá cố định
+                                                       -- freeship: số km tối đa | gift, buy_x_get_y: luôn 1 (phần thưởng nằm ở voucher_rewards)
   max_discount   BIGINT UNSIGNED NULL,                 -- trần giảm, chỉ dùng cho percent và discount_item (NULL = không trần)
   buy_qty        INT UNSIGNED NULL,                    -- chỉ buy_x_get_y: số ly phải mua cho mỗi lần nhận thưởng (loại khác phải NULL)
   min_order      BIGINT UNSIGNED NOT NULL DEFAULT 0,   -- đơn tối thiểu (tiền hàng, chưa gồm ship)
@@ -54,18 +50,16 @@ CREATE TABLE IF NOT EXISTS vouchers (
   grant_mode     ENUM('once','auto') NULL,             -- once: phát một lần lúc lưu | auto: phát tiếp cho tài khoản mới khớp
   start_at       DATETIME NOT NULL,                    -- bắt đầu hiệu lực
   end_at         DATETIME NULL,                        -- kết thúc hiệu lực; NULL = không giới hạn thời gian. Hết hạn tính từ cột này, không có status expired
-  status         ENUM('running','paused') NOT NULL DEFAULT 'paused',
+  status         ENUM('draft','running','paused') NOT NULL DEFAULT 'draft',
   created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 
   UNIQUE KEY uq_voucher_code (code),
-  KEY idx_voucher_parent (parent_id),
   KEY idx_voucher_status_time (status, start_at, end_at),
   CONSTRAINT fk_voucher_type FOREIGN KEY (type) REFERENCES voucher_type (type_key) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT fk_voucher_parent FOREIGN KEY (parent_id) REFERENCES vouchers(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT chk_voucher_time CHECK (end_at IS NULL OR start_at < end_at),
   CONSTRAINT chk_voucher_value CHECK (value > 0),
-  CONSTRAINT chk_voucher_percent CHECK (type <> 'percent' OR value BETWEEN 1 AND 100),
+  CONSTRAINT chk_voucher_percent CHECK (type NOT IN ('percent','discount_item') OR value BETWEEN 1 AND 100),
   CONSTRAINT chk_voucher_max CHECK (max_discount IS NULL OR type IN ('percent','discount_item')),
   CONSTRAINT chk_voucher_buy_qty CHECK ((type = 'buy_x_get_y' AND buy_qty IS NOT NULL AND buy_qty > 0) OR (type <> 'buy_x_get_y' AND buy_qty IS NULL)),
   CONSTRAINT chk_voucher_user_limit CHECK (per_user_limit >= 1),
