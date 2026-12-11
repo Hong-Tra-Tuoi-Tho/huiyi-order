@@ -130,7 +130,7 @@ function voucher_admin_rewards(array $post): array
             throw new InvalidArgumentException('voucher_admin_reward');
         }
         $qty = voucher_admin_int($row['qty'] ?? '', 'voucher_admin_reward_qty');
-        if ($qty === null || $qty < 1) {
+        if ($qty === null || $qty < 1 || $qty > 99) {
             throw new InvalidArgumentException('voucher_admin_reward_qty');
         }
         $rewards[] = ['kind' => $kind, 'qty' => $qty, 'config' => voucher_admin_reward_config($kind, $row, $qty)];
@@ -139,6 +139,20 @@ function voucher_admin_rewards(array $post): array
         throw new InvalidArgumentException('voucher_admin_reward_many');
     }
     return $rewards;
+}
+
+/** Món / topping tặng phải đang bán (như hệ mới). */
+function voucher_admin_check_gift_active(string $table, array $ids): void
+{
+    $marks = implode(',', array_fill(0, count($ids), '?'));
+    $sql = $table === 'toppings'
+        ? "SELECT COUNT(*) FROM toppings WHERE active = 1 AND id IN ($marks)"
+        : "SELECT COUNT(*) FROM products WHERE active = 1 AND id IN ($marks)";
+    $st = db()->prepare($sql);
+    $st->execute($ids);
+    if ((int)$st->fetchColumn() !== count($ids)) {
+        throw new InvalidArgumentException('voucher_admin_gift_inactive');
+    }
 }
 
 /** Kiểm tra số món đã chọn so với số lượng tặng. */
@@ -166,19 +180,21 @@ function voucher_admin_reward_config(string $kind, array $row, int $qty = 1): ar
     }
 
     if ($kind === 'gift_drink') {
-        $ids = voucher_admin_existing_ids('products', voucher_admin_ids($row['product_ids'] ?? []));
+        $ids = voucher_admin_ids($row['product_ids'] ?? []);
         if (!$ids) {
             throw new InvalidArgumentException('voucher_admin_need_product');
         }
+        voucher_admin_check_gift_active('products', $ids);
         voucher_admin_check_gift_count($mode, count($ids), $qty);
         return ['mode' => $mode, 'product_ids' => $ids];
     }
 
     if ($kind === 'gift_topping') {
-        $ids = voucher_admin_existing_ids('toppings', voucher_admin_ids($row['topping_ids'] ?? []));
+        $ids = voucher_admin_ids($row['topping_ids'] ?? []);
         if (!$ids) {
             throw new InvalidArgumentException('voucher_admin_need_topping');
         }
+        voucher_admin_check_gift_active('toppings', $ids);
         voucher_admin_check_gift_count($mode, count($ids), $qty);
         return ['mode' => $mode, 'topping_ids' => $ids];
     }
@@ -238,20 +254,20 @@ function voucher_admin_reward_summary(array $r): string
 {
     $config = is_string($r['config'] ?? null) ? (json_decode($r['config'], true) ?: []) : [];
     $qty = (int)$r['qty'];
-    $how = ($config['mode'] ?? '') === 'choose' ? 'khách chọn' : 'cố định';
+    $how = ($config['mode'] ?? '') === 'choose' ? atr('khách chọn') : atr('cố định');
     switch ($r['kind']) {
         case 'cheapest_free':
-            return $qty . ' ly giá thấp nhất miễn phí';
+            return atr('%s ly giá thấp nhất miễn phí', $qty);
         case 'gift_drink':
-            return 'Tặng ' . $qty . ' ly (' . $how . ')';
+            return atr('Tặng %s ly (%s)', $qty, $how);
         case 'gift_topping':
-            return 'Tặng ' . $qty . ' topping (' . $how . ')';
+            return atr('Tặng %s topping (%s)', $qty, $how);
         case 'game_chance':
-            return 'Tặng ' . $qty . ' lượt chơi';
+            return atr('Tặng %s lượt chơi', $qty);
         case 'pickup_gift':
-            return $qty . ' x ' . ($config['title'] ?? 'Quà nhận tại quán') . ' (nhận tại quán)';
+            return $qty . ' x ' . ($config['title'] ?? atr('Quà nhận tại quán')) . ' (' . atr('nhận tại quán') . ')';
         case 'voucher':
-            return 'Tặng ' . $qty . ' voucher #' . ($config['voucher_id'] ?? '?');
+            return atr('Tặng %s voucher #%s', $qty, $config['voucher_id'] ?? '?');
     }
     return '';
 }
@@ -262,19 +278,19 @@ function voucher_admin_summary(array $v, array $rewards = []): string
     $value = (int)$v['value'];
     switch ($v['type']) {
         case 'percent':
-            return $value . '%' . ($v['max_discount'] !== null ? ' (tối đa ' . number_format((int)$v['max_discount']) . ')' : '');
+            return $value . '%' . ($v['max_discount'] !== null ? ' (' . atr('tối đa %s', number_format((int)$v['max_discount'])) . ')' : '');
         case 'fixed':
             return number_format($value);
         case 'discount_item':
-            return $value . '% theo món/danh mục';
+            return atr('Giảm %s mỗi ly', number_format($value));
         case 'combo_price':
-            return '? món đồng giá ' . number_format($value);
+            return atr('? món đồng giá %s', number_format($value));
         case 'buy_x_get_y':
-            return 'Mua ' . ($v['buy_qty'] ?? '?') . ' tặng: ' . implode('; ', array_map('voucher_admin_reward_summary', $rewards));
+            return atr('Mua %s tặng: ', $v['buy_qty'] ?? '?') . implode('; ', array_map('voucher_admin_reward_summary', $rewards));
         case 'gift':
-            return 'Tặng: ' . implode('; ', array_map('voucher_admin_reward_summary', $rewards));
+            return atr('Tặng: ') . implode('; ', array_map('voucher_admin_reward_summary', $rewards));
         case 'freeship':
-            return 'Freeship tối đa ' . $value . ' km';
+            return atr('Giảm ship tối đa %s', number_format($value));
     }
     return '';
 }
@@ -288,7 +304,7 @@ function voucher_admin_create(array $post): int
     }
 
     $type = $post['type'] ?? '';
-    if (!is_string($type) || !isset(voucher_types()[$type]) || voucher_types()[$type]['status'] !== 'active') {
+    if (!is_string($type) || !isset(voucher_types()[$type]) || (voucher_types()[$type]['status'] !== 'active' && !voucher_types()[$type]['creatable'])) {
         throw new InvalidArgumentException('voucher_admin_type');
     }
     $percentLike = in_array($type, ['percent', 'discount_item'], true);
@@ -300,7 +316,7 @@ function voucher_admin_create(array $post): int
     } else {
         $value = voucher_admin_int($post['value'] ?? '', 'voucher_admin_value');
     }
-    if ($value === null || $value <= 0 || ($percentLike && $value > 100)) {
+    if ($value === null || $value <= 0 || ($type === 'percent' && $value > 100)) {
         throw new InvalidArgumentException('voucher_admin_value');
     }
 
@@ -319,7 +335,12 @@ function voucher_admin_create(array $post): int
 
     $minOrder = voucher_admin_int($post['min_order'] ?? '', 'voucher_admin_min_order') ?? 0;
 
-    $totalQuota = voucher_admin_int($post['total_quota'] ?? '', 'voucher_admin_quota');
+    $audience = $post['audience'] ?? 'all';
+    if (!in_array($audience, ['all', 'login', 'assigned'], true)) {
+        throw new InvalidArgumentException('voucher_admin_audience');
+    }
+
+    $totalQuota = $audience === 'assigned' ? null : voucher_admin_int($post['total_quota'] ?? '', 'voucher_admin_quota');
     if ($totalQuota !== null && $totalQuota <= 0) {
         throw new InvalidArgumentException('voucher_admin_quota');
     }
@@ -327,11 +348,6 @@ function voucher_admin_create(array $post): int
     $perUser = voucher_admin_int($post['per_user_limit'] ?? '', 'voucher_admin_per_user') ?? 1;
     if ($perUser < 1) {
         throw new InvalidArgumentException('voucher_admin_per_user');
-    }
-
-    $audience = $post['audience'] ?? 'all';
-    if (!in_array($audience, ['all', 'login', 'assigned'], true)) {
-        throw new InvalidArgumentException('voucher_admin_audience');
     }
 
     // Ô tick "Áp dụng song song với mã khác": bỏ tick thì không gửi lên → 0.
@@ -344,26 +360,40 @@ function voucher_admin_create(array $post): int
         throw new InvalidArgumentException('voucher_admin_time_order');
     }
 
-    // "Chỉ khách được tặng": điều kiện tài khoản nhận mã + cách phát (lib/voucher_grant.php).
-    $grant = $audience === 'assigned' && voucher_grant_ready() ? voucher_grant_parse($post) : null;
+    // "Chỉ khách được tặng": không có dòng điều kiện thì mã không phát cho tài khoản nào.
+    $grantRows = is_array($post['grant_rules'] ?? null) ? array_values($post['grant_rules']) : [];
+    $grant = $audience === 'assigned' && $grantRows && voucher_grant_ready() ? voucher_grant_parse($post) : null;
 
-    $status = ($post['status'] ?? 'draft') === 'running' ? 'running' : 'draft';
+    $status = ($post['status'] ?? 'paused') === 'running' ? 'running' : 'paused';
 
     $buyQty = voucher_admin_buy_qty($type, $post);
+
+    // Mô tả mã vi / en / zh: không bắt buộc, để trống lưu NULL.
+    $descriptions = [];
+    foreach (['vi', 'en', 'zh'] as $descriptionLang) {
+        $description = $post['description_' . $descriptionLang] ?? '';
+        $description = is_string($description) ? trim(str_replace("\r\n", "\n", $description)) : '';
+        if (mb_strlen($description, 'UTF-8') > 500) {
+            throw new InvalidArgumentException('voucher_admin_description');
+        }
+        $descriptions[] = $description === '' ? null : $description;
+    }
 
     $sql = 'INSERT INTO vouchers (code, type, value, max_discount, buy_qty, min_order, total_quota, per_user_limit, audience, stackable, start_at, end_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
     try {
         // Voucher, phần thưởng, điều kiện phát và đợt phát mã đầu tiên ghi cùng một transaction.
-        return voucher_in_transaction(function () use ($sql, $code, $type, $value, $maxDiscount, $buyQty, $minOrder, $totalQuota, $perUser, $audience, $stackable, $grant, $startAt, $endAt, $status, $rewards) {
+        return voucher_in_transaction(function () use ($sql, $code, $type, $value, $maxDiscount, $buyQty, $minOrder, $totalQuota, $perUser, $audience, $stackable, $grant, $startAt, $endAt, $status, $rewards, $descriptions) {
             $pdo = db();
             $pdo->prepare($sql)->execute([$code, $type, $value, $maxDiscount, $buyQty, $minOrder, $totalQuota, $perUser, $audience, $stackable, $startAt, $endAt, $status]);
             $voucherId = (int)$pdo->lastInsertId();
+            $pdo->prepare('UPDATE vouchers SET description_vi = ?, description_en = ?, description_zh = ? WHERE id = ?')
+                ->execute([...$descriptions, $voucherId]);
             $insert = $pdo->prepare('INSERT INTO voucher_rewards (voucher_id, kind, qty, config) VALUES (?, ?, ?, ?)');
             foreach ($rewards as $reward) {
                 $json = $reward['config'] === [] ? null : json_encode($reward['config'], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
                 $insert->execute([$voucherId, $reward['kind'], $reward['qty'], $json]);
             }
-            // Lưu điều kiện vào voucher_grant_rules, rồi phát ngay cho các tài khoản đang khớp (cả "Phát một lần" lẫn "Tự động").
+            // Lưu điều kiện vào voucher_grant_rules, rồi phát cho các tài khoản đang khớp.
             if ($grant !== null) {
                 $st = $pdo->prepare('UPDATE vouchers SET grant_match = ?, grant_mode = ? WHERE id = ?');
                 $st->execute([$grant['match'], $grant['mode'], $voucherId]);
@@ -380,7 +410,7 @@ function voucher_admin_create(array $post): int
     }
 }
 
-/** Đổi trạng thái voucher: draft/paused → running, running → paused. Trả trạng thái mới. */
+/** Đổi trạng thái voucher: paused → running, running → paused. Trả trạng thái mới. */
 function voucher_admin_toggle(int $id): string
 {
     $st = db()->prepare("UPDATE vouchers SET status = IF(status = 'running', 'paused', 'running') WHERE id = ?");
@@ -393,7 +423,7 @@ function voucher_admin_toggle(int $id): string
 /**
  * Xóa hẳn voucher (kể cả mã đã dùng trong đơn): lịch sử dùng mã tự đủ nghĩa nhờ voucher_code + voucher_snapshot
  * ở voucher_uses / voucher_reward_grants (không còn khóa ngoại tới vouchers), nên hóa đơn không bị ảnh hưởng.
- * Điều kiện: mã đang Tạm dừng, Nháp hoặc đã hết hạn (đang Chạy và còn hạn thì ném 'voucher_admin_delete_running'), và không mã nào khác
+ * Điều kiện: mã đang Tạm dừng hoặc đã hết hạn (đang Chạy và còn hạn thì ném 'voucher_admin_delete_running'), và không mã nào khác
  * đang tặng mã này làm phần thưởng (ném 'voucher_admin_delete_referenced:<mã>').
  * Xóa kèm mã trong ví khách (voucher_assignments); phần thưởng và điều kiện phát tự xóa theo (ON DELETE CASCADE).
  * Trả mã voucher đã xóa.
@@ -402,11 +432,28 @@ function voucher_admin_delete(int $id): string
 {
     return voucher_in_transaction(function () use ($id) {
         $pdo = db();
-        $st = $pdo->prepare('SELECT code, status, (end_at IS NOT NULL AND end_at <= NOW()) AS is_ended FROM vouchers WHERE id = ? FOR UPDATE');
+        $st = $pdo->prepare('SELECT code, status, parent_id, (end_at IS NOT NULL AND end_at <= NOW()) AS is_ended FROM vouchers WHERE id = ? FOR UPDATE');
         $st->execute([$id]);
         $row = $st->fetch();
         if (!$row) {
             throw new InvalidArgumentException('voucher_admin_delete_missing');
+        }
+        if ($row['parent_id'] !== null) {
+            throw new InvalidArgumentException('voucher_admin_delete_child');
+        }
+        $st = $pdo->prepare('SELECT code FROM vouchers WHERE parent_id = ? ORDER BY id LIMIT 1');
+        $st->execute([$id]);
+        $child = $st->fetchColumn();
+        if ($child !== false) {
+            throw new InvalidArgumentException('voucher_admin_delete_has_children:' . $child);
+        }
+        $hasWheelColumn = (int)$pdo->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'game_wheel_segments' AND COLUMN_NAME = 'voucher_id'")->fetchColumn() > 0;
+        if ($hasWheelColumn) {
+            $st = $pdo->prepare('SELECT id FROM game_wheel_segments WHERE voucher_id = ? LIMIT 1');
+            $st->execute([$id]);
+            if ($st->fetchColumn() !== false) {
+                throw new InvalidArgumentException('voucher_admin_delete_wheel_sample');
+            }
         }
         // Đang chạy và còn hạn thì phải Tạm dừng trước; mã đã hết hạn (end_at đã qua) xóa thẳng được dù status còn running.
         if ($row['status'] === 'running' && !(int)$row['is_ended']) {
@@ -553,8 +600,26 @@ function voucher_admin_list(int $limit = 200): array
                    (SELECT COUNT(*) FROM voucher_assignments a WHERE a.voucher_id = v.id AND a.status = 'granted') AS assigned_unused_count,
                    (SELECT COUNT(*) FROM voucher_uses u WHERE u.voucher_id = v.id)
                      + (SELECT COUNT(*) FROM voucher_reward_grants g WHERE g.voucher_id = v.id) AS order_use_count
-            FROM vouchers v WHERE v.type <> 'game_coupon' ORDER BY v.id DESC LIMIT $limit";
+            FROM vouchers v WHERE v.type <> 'game_coupon' AND v.parent_id IS NULL ORDER BY v.id DESC LIMIT $limit";
     return db()->query($sql)->fetchAll();
+}
+
+/** Mã con được mở từ dòng voucher cha trong danh sách quản trị. */
+function voucher_admin_children_by_parent(array $parentIds): array
+{
+    $parentIds = array_values(array_unique(array_filter(array_map('intval', $parentIds), static fn(int $id): bool => $id > 0)));
+    if (!$parentIds) {
+        return [];
+    }
+    $marks = implode(',', array_fill(0, count($parentIds), '?'));
+    $st = db()->prepare("SELECT id, parent_id, code, status, used_count, total_quota, created_at
+                        FROM vouchers WHERE parent_id IN ($marks) ORDER BY parent_id, id");
+    $st->execute($parentIds);
+    $grouped = [];
+    foreach ($st->fetchAll() as $row) {
+        $grouped[(int)$row['parent_id']][] = $row;
+    }
+    return $grouped;
 }
 
 /**
@@ -608,54 +673,61 @@ function voucher_admin_error_text(string $code): string
 {
     // Mã lỗi kèm tham số: voucher_admin_delete_referenced:<mã đang tặng mã này>.
     if (strncmp($code, 'voucher_admin_delete_referenced:', 32) === 0) {
-        return 'Mã này đang được mã "' . substr($code, 32) . '" tặng kèm làm phần thưởng nên không xóa được. Hãy gỡ phần thưởng đó (hoặc xóa mã kia) trước.';
+        return atr('Mã này đang được mã "%s" tặng kèm làm phần thưởng nên không xóa được. Hãy gỡ phần thưởng đó (hoặc xóa mã kia) trước.', substr($code, 32));
+    }
+    if (strncmp($code, 'voucher_admin_delete_has_children:', 34) === 0) {
+        return atr('Voucher mẫu đang có mã con %s nên không thể xóa.', substr($code, 34));
     }
     $messages = [
-        'voucher_admin_code' => 'Mã chỉ gồm chữ A-Z, số, dấu gạch ngang hoặc gạch dưới, dài 3 đến 50 ký tự.',
-        'voucher_admin_code_exists' => 'Mã này đã tồn tại, hãy chọn mã khác.',
-        'voucher_admin_type' => 'Loại giảm giá không hợp lệ.',
-        'voucher_admin_value' => 'Giá trị giảm phải là số dương (giảm theo % thì từ 1 đến 100).',
-        'voucher_admin_max' => 'Mức giảm tối đa phải là số dương.',
-        'voucher_admin_min_order' => 'Đơn tối thiểu phải là số nguyên không âm.',
-        'voucher_admin_quota' => 'Tổng số lượt phải là số dương, hoặc để trống nếu không giới hạn.',
-        'voucher_admin_per_user' => 'Số lượt mỗi khách phải từ 1 trở lên.',
-        'voucher_admin_delete_running' => 'Mã đang chạy và còn hạn nên không xóa được. Hãy bấm "Tạm dừng" trước rồi mới xóa.',
-        'voucher_admin_delete_missing' => 'Không tìm thấy mã cần xóa, có thể mã đã bị xóa trước đó.',
-        'voucher_admin_typedef_label' => 'Loại voucher cần có tên tiếng Việt (tối đa 120 ký tự, tên tiếng Anh và tiếng Trung không bắt buộc) và một nhóm hợp lệ.',
-        'voucher_admin_typedef_key' => 'Mã loại chỉ gồm chữ thường a-z, số và dấu gạch dưới, bắt đầu bằng chữ, dài 2 đến 32 ký tự.',
-        'voucher_admin_typedef_exists' => 'Mã loại này đã có.',
-        'voucher_admin_typedef_missing' => 'Không tìm thấy loại voucher, có thể đã bị xóa.',
-        'voucher_admin_typedef_used' => 'Loại này đang có mã giảm giá dùng nên không chuyển về "Chờ IT" được.',
-        'voucher_admin_typedef_no_logic' => 'Code chưa có cách tính cho mã này nên chưa bật được. IT cần viết logic trong lib/voucher.php (voucher_type_logic) trước.',
-        'voucher_admin_typedef_status' => 'Trạng thái không hợp lệ.',
-        'voucher_admin_catalog_migrate' => 'Bảng loại voucher chưa có cột trạng thái nên chưa đổi được trạng thái.',
-        'voucher_admin_field_label' => 'Điều kiện cần có tên tiếng Việt; mỗi tên tối đa 120 ký tự.',
-        'voucher_admin_field_unit' => 'Đơn vị không hợp lệ.',
-        'voucher_admin_field_missing' => 'Không tìm thấy điều kiện, có thể đã bị xóa.',
-        'voucher_admin_field_used' => 'Điều kiện này đang được mã giảm giá dùng nên không chuyển về "Chờ IT" được.',
-        'voucher_admin_field_no_logic' => 'Code chưa có cách tính cho điều kiện này nên chưa bật được. IT cần viết logic trong lib/voucher_grant.php (voucher_grant_logic) trước.',
-        'voucher_admin_field_status' => 'Trạng thái không hợp lệ.',
-        'voucher_admin_grant_rule' => 'Điều kiện nhận mã chưa hợp lệ: kiểm tra lại từng dòng điều kiện (tối đa ' . VOUCHER_GRANT_MAX_RULES . ' dòng).',
-        'voucher_admin_max_per_order' => 'Số mã tối đa mỗi đơn phải từ 1 đến ' . VOUCHER_MAX_PER_ORDER_LIMIT . '.',
-        'voucher_admin_fixed_count' => 'Cách tặng "Cố định": số món đã chọn phải đúng bằng số lượng tặng. Muốn có nhiều món hơn để khách tự chọn thì dùng "Khách chọn".',
-        'voucher_admin_choose_count' => 'Cách tặng "Khách chọn": cần chọn ít nhất bằng số lượng tặng để khách có món mà chọn.',
-        'voucher_admin_need_reward' =>'Hãy thêm ít nhất một phần thưởng.',
-        'voucher_admin_reward' => 'Phần thưởng không hợp lệ.',
-        'voucher_admin_reward_qty' => 'Số lượng của phần thưởng phải từ 1 trở lên.',
-        'voucher_admin_reward_many' => 'Mỗi voucher tối đa 5 phần thưởng.',
-        'voucher_admin_reward_voucher' => 'Hãy chọn một voucher có sẵn để tặng.',
-        'voucher_admin_pickup' => 'Quà nhận tại quán cần có tên (tối đa 120 ký tự), ghi chú tối đa 255 ký tự, mã đối tác tối đa 80 ký tự.',
-        'voucher_admin_gift_mode' =>'Hãy chọn cách tặng: cố định hoặc để khách chọn.',
-        'voucher_admin_need_product' => 'Hãy chọn ít nhất một món nước để tặng.',
-        'voucher_admin_need_topping' => 'Hãy chọn ít nhất một topping để tặng.',
-        'voucher_admin_need_scope' => 'Hãy chọn ít nhất một món hoặc một danh mục để áp dụng.',
-        'voucher_admin_qty' => 'Số món trong nhóm phải từ 1 trở lên.',
-        'voucher_admin_type_needs_config' => 'Loại này cần thông số riêng (món / danh mục, số ly, km) mà hệ thống chưa lưu được nên chưa tạo mã được.',
-        'voucher_admin_buy_qty' => 'Số món cần mua (X) phải từ 1 trở lên.',
-        'voucher_admin_max_ship' => 'Mức giảm ship tối đa phải là số dương, hoặc để trống nếu miễn toàn bộ.',
-        'voucher_admin_audience' =>'Đối tượng áp dụng không hợp lệ.',
-        'voucher_admin_time' => 'Thời gian bắt đầu hoặc kết thúc không hợp lệ.',
-        'voucher_admin_time_order' => 'Thời gian kết thúc phải sau thời gian bắt đầu.',
+        'voucher_admin_code' => atr('Mã chỉ gồm chữ A-Z, số, dấu gạch ngang hoặc gạch dưới, dài 3 đến 50 ký tự.'),
+        'voucher_admin_code_exists' => atr('Mã này đã tồn tại, hãy chọn mã khác.'),
+        'voucher_admin_gift_inactive' => atr('Có món hoặc topping tặng đã ngừng bán, hãy bỏ chọn món đó.'),
+        'voucher_admin_description' => atr('Mô tả mã dài tối đa 500 ký tự mỗi ngôn ngữ.'),
+        'voucher_admin_type' => atr('Loại giảm giá không hợp lệ.'),
+        'voucher_admin_value' => atr('Giá trị giảm phải là số dương (giảm theo % thì từ 1 đến 100).'),
+        'voucher_admin_max' => atr('Mức giảm tối đa phải là số dương.'),
+        'voucher_admin_min_order' => atr('Đơn tối thiểu phải là số nguyên không âm.'),
+        'voucher_admin_quota' => atr('Tổng số lượt phải là số dương, hoặc để trống nếu không giới hạn.'),
+        'voucher_admin_per_user' => atr('Số lượt mỗi khách phải từ 1 trở lên.'),
+        'voucher_admin_delete_running' => atr('Mã đang chạy và còn hạn nên không xóa được. Hãy bấm "Tạm dừng" trước rồi mới xóa.'),
+        'voucher_admin_delete_missing' => atr('Không tìm thấy mã cần xóa, có thể mã đã bị xóa trước đó.'),
+        'voucher_admin_delete_child' => atr('Mã con được phát từ mini-game không thể xóa riêng.'),
+        'voucher_admin_delete_wheel_sample' => atr('Voucher này đang được gắn với ô vòng quay nên không thể xóa.'),
+        'voucher_admin_typedef_label' => atr('Loại voucher cần có tên tiếng Việt (tối đa 120 ký tự, tên tiếng Anh và tiếng Trung không bắt buộc) và một nhóm hợp lệ.'),
+        'voucher_admin_typedef_key' => atr('Mã loại chỉ gồm chữ thường a-z, số và dấu gạch dưới, bắt đầu bằng chữ, dài 2 đến 32 ký tự.'),
+        'voucher_admin_typedef_exists' => atr('Mã loại này đã có.'),
+        'voucher_admin_typedef_missing' => atr('Không tìm thấy loại voucher, có thể đã bị xóa.'),
+        'voucher_admin_typedef_used' => atr('Loại này đang có mã giảm giá dùng nên không chuyển về "Chờ IT" được.'),
+        'voucher_admin_typedef_no_logic' => atr('Code chưa có cách tính cho mã này nên chưa bật được. IT cần viết logic trong lib/voucher.php (voucher_type_logic) trước.'),
+        'voucher_admin_typedef_status' => atr('Trạng thái không hợp lệ.'),
+        'voucher_admin_catalog_migrate' => atr('Bảng loại voucher chưa có cột trạng thái nên chưa đổi được trạng thái.'),
+        'voucher_admin_field_label' => atr('Điều kiện cần có tên tiếng Việt; mỗi tên tối đa 120 ký tự.'),
+        'voucher_admin_field_unit' => atr('Đơn vị không hợp lệ.'),
+        'voucher_admin_field_missing' => atr('Không tìm thấy điều kiện, có thể đã bị xóa.'),
+        'voucher_admin_field_used' => atr('Điều kiện này đang được mã giảm giá dùng nên không chuyển về "Chờ IT" được.'),
+        'voucher_admin_field_no_logic' => atr('Code chưa có cách tính cho điều kiện này nên chưa bật được. IT cần viết logic trong lib/voucher_grant.php (voucher_grant_logic) trước.'),
+        'voucher_admin_field_status' => atr('Trạng thái không hợp lệ.'),
+        'voucher_admin_grant_rule' => atr('Điều kiện nhận mã chưa hợp lệ: kiểm tra lại từng dòng điều kiện (tối đa %s dòng).', VOUCHER_GRANT_MAX_RULES),
+        'voucher_admin_max_per_order' => atr('Số mã tối đa mỗi đơn phải từ 1 đến %s.', VOUCHER_MAX_PER_ORDER_LIMIT),
+        'voucher_admin_fixed_count' => atr('Cách tặng "Cố định": số món đã chọn phải đúng bằng số lượng tặng. Muốn có nhiều món hơn để khách tự chọn thì dùng "Khách chọn".'),
+        'voucher_admin_choose_count' => atr('Cách tặng "Khách chọn": cần chọn ít nhất bằng số lượng tặng để khách có món mà chọn.'),
+        'voucher_admin_need_reward' =>atr('Hãy thêm ít nhất một phần thưởng.'),
+        'voucher_admin_reward' => atr('Phần thưởng không hợp lệ.'),
+        'voucher_admin_reward_qty' => atr('Số lượng của phần thưởng phải từ 1 trở lên.'),
+        'voucher_admin_reward_many' => atr('Mỗi voucher tối đa 5 phần thưởng.'),
+        'voucher_admin_reward_voucher' => atr('Hãy chọn một voucher có sẵn để tặng.'),
+        'voucher_admin_pickup' => atr('Quà nhận tại quán cần có tên (tối đa 120 ký tự), ghi chú tối đa 255 ký tự, mã đối tác tối đa 80 ký tự.'),
+        'voucher_admin_gift_mode' =>atr('Hãy chọn cách tặng: cố định hoặc để khách chọn.'),
+        'voucher_admin_need_product' => atr('Hãy chọn ít nhất một món nước để tặng.'),
+        'voucher_admin_need_topping' => atr('Hãy chọn ít nhất một topping để tặng.'),
+        'voucher_admin_need_scope' => atr('Hãy chọn ít nhất một món hoặc một danh mục để áp dụng.'),
+        'voucher_admin_qty' => atr('Số món trong nhóm phải từ 1 trở lên.'),
+        'voucher_admin_type_needs_config' => atr('Loại này cần thông số riêng (món / danh mục, số ly, km) mà hệ thống chưa lưu được nên chưa tạo mã được.'),
+        'voucher_admin_buy_qty' => atr('Số món cần mua (X) phải từ 1 trở lên.'),
+        'voucher_admin_max_ship' => atr('Mức giảm ship tối đa phải là số dương, hoặc để trống nếu miễn toàn bộ.'),
+        'voucher_admin_audience' =>atr('Đối tượng áp dụng không hợp lệ.'),
+        'voucher_admin_time' => atr('Thời gian bắt đầu hoặc kết thúc không hợp lệ.'),
+        'voucher_admin_time_order' => atr('Thời gian kết thúc phải sau thời gian bắt đầu.'),
     ];
-    return $messages[$code] ?? 'Không lưu được, vui lòng thử lại.';
+    return $messages[$code] ?? atr('Không lưu được, vui lòng thử lại.');
 }

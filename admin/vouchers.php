@@ -34,7 +34,7 @@ if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $uses = voucher_admin_uses((int)($_POST['voucher_id'] ?? 0));
             if ($uses === null) {
                 http_response_code(404);
-                echo json_encode(['error' => 'Không tìm thấy mã này, có thể đã bị xóa.'], JSON_UNESCAPED_UNICODE);
+                echo json_encode(['error' => atr('Không tìm thấy mã này, có thể đã bị xóa.')], JSON_UNESCAPED_UNICODE);
                 exit;
             }
             foreach ($uses['rows'] as $index => $row) {
@@ -45,50 +45,50 @@ if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'create') {
             $old = $_POST;
             $id = voucher_admin_create($_POST);
-            $flash = 'Đã tạo mã #' . $id . '.';
+            $flash = atr('Đã tạo mã #%s.', $id);
             if (($_POST['audience'] ?? '') === 'assigned') {
                 $st = db()->prepare('SELECT COUNT(*) FROM voucher_assignments WHERE voucher_id = ?');
                 $st->execute([$id]);
-                $flash .= ' Đã phát cho ' . (int)$st->fetchColumn() . ' tài khoản.';
+                $flash .= ' ' . atr('Đã phát cho %s tài khoản.', (int)$st->fetchColumn());
             }
             $_SESSION['voucher_admin_flash'] = $flash;
             redirect(base_url('admin/vouchers.php'));
         } elseif ($action === 'typedef_save') {
             $typedefFormOld = $_POST;
             $typeKey = voucher_admin_type_save($_POST);
-            $_SESSION['voucher_admin_flash'] = ($_POST['typedef_original'] ?? '') !== '' ? 'Đã lưu loại voucher.' : 'Đã thêm loại voucher "' . $typeKey . '".';
+            $_SESSION['voucher_admin_flash'] = ($_POST['typedef_original'] ?? '') !== '' ? atr('Đã lưu loại voucher.') : atr('Đã thêm loại voucher "%s".', $typeKey);
             redirect(base_url('admin/vouchers.php#v-typedefs'));
         } elseif ($action === 'typedef_status') {
             $newStatus = (string)($_POST['status'] ?? '');
             $label = voucher_admin_type_set_status((string)($_POST['type_key'] ?? ''), $newStatus);
-            $_SESSION['voucher_admin_flash'] = 'Loại voucher "' . $label . '": ' . ($newStatus === 'active' ? 'đã bật (Hoạt động).' : 'đã chuyển về Chờ IT.');
+            $_SESSION['voucher_admin_flash'] = atr('Loại voucher "%s": ', $label) . ($newStatus === 'active' ? atr('đã bật (Hoạt động).') : atr('đã chuyển về Chờ IT.'));
             redirect(base_url('admin/vouchers.php#v-typedefs'));
         } elseif ($action === 'field_save') {
             $fieldFormOld = $_POST;
             voucher_grant_field_update($_POST);
-            $_SESSION['voucher_admin_flash'] = 'Đã lưu điều kiện.';
+            $_SESSION['voucher_admin_flash'] = atr('Đã lưu điều kiện.');
             redirect(base_url('admin/vouchers.php#v-fields'));
         } elseif ($action === 'field_status') {
             $newStatus = (string)($_POST['status'] ?? '');
             $label = voucher_grant_field_set_status((string)($_POST['grant_field_key'] ?? ''), $newStatus);
-            $_SESSION['voucher_admin_flash'] = 'Điều kiện "' . $label . '": ' . ($newStatus === 'active' ? 'đã bật (Hoạt động).' : 'đã chuyển về Chờ IT.');
+            $_SESSION['voucher_admin_flash'] = atr('Điều kiện "%s": ', $label) . ($newStatus === 'active' ? atr('đã bật (Hoạt động).') : atr('đã chuyển về Chờ IT.'));
             redirect(base_url('admin/vouchers.php#v-fields'));
         } elseif ($action === 'delete') {
             $deleted = voucher_admin_delete((int)($_POST['id'] ?? 0));
-            $_SESSION['voucher_admin_flash'] = 'Đã xóa mã ' . $deleted . '.';
+            $_SESSION['voucher_admin_flash'] = atr('Đã xóa mã %s.', $deleted);
             redirect(base_url('admin/vouchers.php'));
         } elseif ($action === 'toggle') {
             $id = (int)($_POST['id'] ?? 0);
             $status = voucher_admin_toggle($id);
-            $_SESSION['voucher_admin_flash'] = $status === 'running' ? 'Đã bật mã.' : 'Đã tạm dừng mã.';
+            $_SESSION['voucher_admin_flash'] = $status === 'running' ? atr('Đã bật mã.') : atr('Đã tạm dừng mã.');
             redirect(base_url('admin/vouchers.php'));
         } elseif ($action === 'switch') {
             set_setting('voucher_enabled', ($_POST['enabled'] ?? '') === '1' ? '1' : '0');
-            $_SESSION['voucher_admin_flash'] = 'Đã cập nhật công tắc voucher.';
+            $_SESSION['voucher_admin_flash'] = atr('Đã cập nhật công tắc voucher.');
             redirect(base_url('admin/vouchers.php'));
         } elseif ($action === 'max_per_order') {
             $max = voucher_admin_set_max_per_order($_POST['max_per_order'] ?? '');
-            $_SESSION['voucher_admin_flash'] = 'Đã lưu: mỗi đơn dùng tối đa ' . $max . ' mã.';
+            $_SESSION['voucher_admin_flash'] = atr('Đã lưu: mỗi đơn dùng tối đa %s mã.', $max);
             redirect(base_url('admin/vouchers.php'));
         } else {
             throw new InvalidArgumentException('invalid_action');
@@ -105,6 +105,7 @@ if (is_string($flash) && $flash !== '') {
 }
 
 $vouchers = $ready ? voucher_admin_list() : [];
+$voucherChildren = $ready ? voucher_admin_children_by_parent(array_column($vouchers, 'id')) : [];
 $enabled = voucher_enabled();
 
 // Giá trị mặc định của form: bắt đầu bây giờ, kết thúc sau 30 ngày (giờ của shop).
@@ -113,16 +114,16 @@ $defaultStart = $old['start_at'] ?? $now->format('Y-m-d\TH:i');
 $defaultEnd = $old['end_at'] ?? $now->modify('+30 days')->format('Y-m-d\TH:i');
 $val = fn(string $key, string $default = '') => e(is_string($old[$key] ?? null) ? $old[$key] : $default);
 
-$statusLabels = ['draft' => 'Nháp', 'running' => 'Đang chạy', 'paused' => 'Tạm dừng'];
+$statusLabels = ['running' => atr('Đang chạy'), 'paused' => atr('Tạm dừng')];
 $types = voucher_types();
 $rewardKinds = voucher_reward_kinds();
 // Nhãn và đơn vị của ô "giá trị" theo loại voucher (chỉ dùng cho giao diện).
 $typeUi = [
-    'percent' => ['label' => 'Phần trăm giảm', 'unit' => '%'],
-    'fixed' => ['label' => 'Số tiền giảm', 'unit' => currency()],
-    'discount_item' => ['label' => 'Phần trăm giảm', 'unit' => '%'],
-    'combo_price' => ['label' => 'Giá cố định cho cả nhóm', 'unit' => currency()],
-    'freeship' => ['label' => 'Khoảng cách tối đa', 'unit' => 'km'],
+    'percent' => ['label' => atr('Phần trăm giảm'), 'unit' => '%'],
+    'fixed' => ['label' => atr('Giá trị'), 'unit' => currency()],
+    'discount_item' => ['label' => atr('Giá trị'), 'unit' => currency()],
+    'combo_price' => ['label' => atr('Giá cố định cho cả nhóm'), 'unit' => currency()],
+    'freeship' => ['label' => atr('Giá trị'), 'unit' => currency()],
 ];
 $offsetMinutes = (int)((new DateTimeImmutable('now'))->getOffset() / 60);
 $offsetHours = intdiv(abs($offsetMinutes), 60);
@@ -130,12 +131,12 @@ $offsetRest = abs($offsetMinutes) % 60;
 $timezoneLabel = date_default_timezone_get() . ' (UTC' . ($offsetMinutes < 0 ? '-' : '+') . $offsetHours . ($offsetRest ? ':' . str_pad((string)$offsetRest, 2, '0', STR_PAD_LEFT) : '') . ')';
 // Thông tin chỉ dùng cho giao diện thẻ phần thưởng: biểu tượng, đơn vị, mô tả ngắn theo loại.
 $rewardUiMeta = [
-    'cheapest_free' => ['icon' => '🏷️', 'unit' => 'ly', 'title' => 'Miễn phí ly giá thấp nhất', 'note' => 'Cứ X ly trả tiền thì ly giá thấp nhất tiếp theo được miễn phí (vd Mua 4 tặng 1: 5 ly trả tiền 4 ly). Chỉ tính ly nước, miễn giá ly gốc.'],
-    'gift_drink' => ['icon' => '🥤', 'unit' => 'ly', 'title' => 'Tặng nước', 'note' => 'Món quà được thêm vào đơn với giá 0đ. "Cố định một món": tặng đúng món đã chọn. "Khách chọn": khách chọn món trong danh sách ngay ở giỏ hàng.'],
-    'gift_topping' => ['icon' => '🧋', 'unit' => 'topping', 'title' => 'Tặng topping', 'note' => 'Topping được thêm vào đơn với giá 0đ, cùng hai cách tặng như "Tặng nước".'],
-    'game_chance' => ['icon' => '🎮', 'unit' => 'lượt', 'title' => 'Tặng lượt chơi mini-game', 'note' => 'Cộng lượt chơi mini-game vào ví của khách.'],
-    'pickup_gift' => ['icon' => '🎁', 'unit' => 'phần quà', 'title' => 'Quà nhận tại quán', 'note' => 'Khách đến quán nhận quà. Quà hiện ở trang đơn hàng; nhân viên bấm "Đã phát quà" ở trang chi tiết đơn của admin.'],
-    'voucher' => ['icon' => '🎟️', 'unit' => 'voucher', 'title' => 'Tặng voucher khác', 'note' => 'Sau khi đặt đơn, voucher này được tặng vào Ví ưu đãi của khách (khách phải đăng nhập). Hủy đơn thì thu hồi nếu chưa dùng.'],
+    'cheapest_free' => ['icon' => '🏷️', 'unit' => atr('ly'), 'title' => atr('Miễn phí ly giá thấp nhất'), 'note' => atr('Cứ X ly trả tiền thì ly giá thấp nhất tiếp theo được miễn phí (vd Mua 4 tặng 1: 5 ly trả tiền 4 ly). Chỉ tính ly nước, miễn giá ly gốc.')],
+    'gift_drink' => ['icon' => '🥤', 'unit' => atr('ly'), 'title' => atr('Tặng nước'), 'note' => atr('Món quà được thêm vào đơn với giá 0đ. "Cố định món đã chọn": tặng đúng món đã chọn. "Khách tự chọn": khách chọn món trong danh sách ngay ở giỏ hàng.')],
+    'gift_topping' => ['icon' => '🧋', 'unit' => 'topping', 'title' => atr('Tặng topping'), 'note' => atr('Topping được thêm vào đơn với giá 0đ, cùng hai cách tặng như "Tặng nước".')],
+    'game_chance' => ['icon' => '🎮', 'unit' => atr('lượt'), 'title' => atr('Tặng lượt chơi mini-game'), 'note' => atr('Cộng lượt chơi mini-game vào ví của khách.')],
+    'pickup_gift' => ['icon' => '🎁', 'unit' => atr('phần quà'), 'title' => atr('Quà nhận tại quán'), 'note' => atr('Khách đến quán nhận quà. Quà hiện ở trang đơn hàng; nhân viên bấm "Đã phát quà" ở trang chi tiết đơn của admin.')],
+    'voucher' => ['icon' => '🎟️', 'unit' => 'voucher', 'title' => atr('Tặng voucher khác'), 'note' => atr('Sau khi đặt đơn, voucher này được tặng vào Ví ưu đãi của khách (khách phải đăng nhập). Hủy đơn thì thu hồi nếu chưa dùng.')],
 ];
 $rewardUi = [];
 foreach ($rewardKinds as $key => $meta) {
@@ -144,7 +145,7 @@ foreach ($rewardKinds as $key => $meta) {
 // Ô chọn "Loại voucher": chỉ loại đã active (IT đã bật), gom theo nhóm, giữ thứ tự.
 $typeGroups = [];
 foreach (voucher_types() as $key => $meta) {
-    if ($meta['status'] !== 'active') {
+    if ($meta['status'] !== 'active' && !$meta['creatable']) {
         continue;
     }
     $typeGroups[$meta['group_label']][$key] = $meta;
@@ -161,10 +162,10 @@ $renderCatalogLog = function (string $catalog) use ($catalogLog): void {
     if ($rows === []) {
         return;
     }
-    $actionText = ['create' => 'Đề xuất mới', 'edit' => 'Sửa tên / mô tả', 'status' => 'Đổi trạng thái'];
-    $statusText = ['pending' => 'Chờ IT', 'active' => 'Hoạt động'];
-    echo '<section class="panel"><h2>Nhật ký thay đổi</h2><div class="table-wrap"><table><thead><tr>'
-        . '<th>Lúc</th><th>Mã</th><th>Việc</th><th>Admin</th></tr></thead><tbody>';
+    $actionText = ['create' => atr('Đề xuất mới'), 'edit' => atr('Sửa tên / mô tả'), 'status' => atr('Đổi trạng thái')];
+    $statusText = ['pending' => atr('Chờ IT'), 'active' => atr('Hoạt động')];
+    echo '<section class="panel"><h2>' . e(atr('Nhật ký thay đổi')) . '</h2><div class="table-wrap"><table><thead><tr>'
+        . '<th>' . e(atr('Lúc')) . '</th><th>' . e(atr('Mã')) . '</th><th>' . e(atr('Việc')) . '</th><th>Admin</th></tr></thead><tbody>';
     foreach ($rows as $row) {
         $what = $actionText[$row['action']] ?? (string)$row['action'];
         if ($row['action'] === 'status') {
@@ -235,20 +236,20 @@ $icon = function (string $name, int $size = 18): string {
     return '<svg class="v-svg" width="' . $size . '" height="' . $size . '" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="' . $d . '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 };
 
-admin_header('Mã giảm giá');
+admin_header(atr('Mã giảm giá'));
 ?>
 <?php if ($message !== ''): ?><div class="alert" role="status"><?= e($message) ?></div><?php endif; ?>
 <?php if ($error !== ''): ?><div class="alert danger" role="alert"><?= e($error) ?></div><?php endif; ?>
 
 <?php if (!$ready): ?>
     <div class="alert danger" role="alert">
-        Chưa tạo được bảng voucher (ứng dụng tự tạo khi chạy). Xem log lỗi PHP dòng <code>voucher_schema</code>: thường do tài khoản DB thiếu quyền CREATE hoặc chưa có bảng members/orders.
+        <?= e(atr('Chưa tạo được bảng voucher (ứng dụng tự tạo khi chạy). Xem log lỗi PHP dòng')) ?> <code>voucher_schema</code>: thường do tài khoản DB thiếu quyền CREATE hoặc chưa có bảng members/orders.
     </div>
 <?php else: ?>
 
     <section class="panel">
-        <h2>Công tắc voucher</h2>
-        <p class="field-hint">Tắt thì toàn bộ mã không có tác dụng ở giỏ hàng và checkout. Đơn cũ không bị ảnh hưởng.</p>
+        <h2><?= e(atr('Công tắc voucher')) ?></h2>
+        <p class="field-hint"><?= e(atr('Tắt thì toàn bộ mã không có tác dụng ở giỏ hàng và checkout. Đơn cũ không bị ảnh hưởng.')) ?></p>
         <?php /* Công tắc gạt: gạt là gửi form ngay. Bỏ chọn thì không gửi "enabled" → server lưu 0. */ ?>
         <form method="post" class="v-enable-form">
             <?= csrf_field() ?>
@@ -257,19 +258,19 @@ admin_header('Mã giảm giá');
                 <input type="checkbox" role="switch" name="enabled" value="1" id="v-enabled" aria-labelledby="v-enabled-label" <?= $enabled ? 'checked' : '' ?> onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()">
                 <span class="v-switch-track" aria-hidden="true"></span>
             </label>
-            <span id="v-enabled-label">Voucher đang <strong><?= $enabled ? 'BẬT' : 'TẮT' ?></strong></span>
-            <noscript><button class="btn" type="submit">Lưu</button></noscript>
+            <span id="v-enabled-label"><?= e(atr('Voucher đang')) ?> <strong><?= e($enabled ? atr('BẬT') : atr('TẮT')) ?></strong></span>
+            <noscript><button class="btn" type="submit"><?= e(atr('Lưu')) ?></button></noscript>
         </form>
 
         <form method="post" class="v-max-form">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="max_per_order">
             <label class="v-f" for="v-max-per-order">
-                <span class="v-label">Số mã tối đa mỗi đơn<?= $req ?></span>
+                <span class="v-label"><?= e(atr('Số mã tối đa mỗi đơn')) ?><?= $req ?></span>
                 <input name="max_per_order" id="v-max-per-order" type="number" min="1" max="<?= VOUCHER_MAX_PER_ORDER_LIMIT ?>" step="1" value="<?= voucher_max_per_order() ?>" required>
             </label>
-            <button class="btn" type="submit">Lưu</button>
-            <small class="field-hint">Khách dùng được nhiều mã cùng lúc khi các mã đều bật "Áp dụng song song". Đặt 1 thì mỗi đơn chỉ dùng 1 mã.</small>
+            <button class="btn" type="submit"><?= e(atr('Lưu')) ?></button>
+            <small class="field-hint"><?= e(atr('Khách dùng được nhiều mã cùng lúc khi các mã đều bật "Áp dụng song song". Đặt 1 thì mỗi đơn chỉ dùng 1 mã.')) ?></small>
         </form>
     </section>
 
@@ -282,132 +283,148 @@ admin_header('Mã giảm giá');
             <header class="v-modal-head">
                 <span class="v-modal-icon"><?= $icon('ticket', 22) ?></span>
                 <div>
-                    <h2 id="v-modal-title">Tạo mã giảm giá</h2>
-                    <p>Thiết lập và quản lý ưu đãi</p>
+                    <h2 id="v-modal-title"><?= e(atr('Tạo mã giảm giá')) ?></h2>
+                    <p><?= e(atr('Thiết lập và quản lý ưu đãi')) ?></p>
                 </div>
-                <button type="button" class="v-icon-btn" data-v-close aria-label="Đóng"><?= $icon('x') ?></button>
+                <button type="button" class="v-icon-btn" data-v-close aria-label="<?= e(atr('Đóng')) ?>"><?= $icon('x') ?></button>
             </header>
 
             <?php if ($old !== [] && $error !== ''): ?>
                 <div class="alert danger" role="alert"><?= e($error) ?></div>
             <?php endif; ?>
 
-            <div class="v-f">
-                <label class="v-label" for="v-code">Mã voucher<?= $req ?></label>
-                <span class="v-code-row">
-                    <span class="v-icon-field">
-                        <?= $icon('tag') ?>
-                        <input name="code" id="v-code" value="<?= $val('code') ?>" required minlength="3" maxlength="50" pattern="[A-Za-z0-9_\-]{3,50}" placeholder="VD: HONGTRA10" autocomplete="off">
+            <div class="v-code-line">
+                <div class="v-f">
+                    <label class="v-label" for="v-code"><?= e(atr('Mã voucher')) ?><?= $req ?></label>
+                    <span class="v-code-row">
+                        <span class="v-icon-field">
+                            <?= $icon('tag') ?>
+                            <input name="code" id="v-code" value="<?= $val('code') ?>" required minlength="3" maxlength="50" pattern="[A-Za-z0-9_\-]{3,50}" placeholder="<?= e(atr('VD: HONGTRA10')) ?>" autocomplete="off">
+                        </span>
+                        <button type="button" class="btn v-gen-btn" id="v-code-gen" title="<?= e(atr('Tạo mã ngẫu nhiên')) ?>"><?= $icon('wand', 16) ?> <?= e(atr('Tạo mã')) ?></button>
                     </span>
-                    <button type="button" class="btn v-gen-btn" id="v-code-gen" title="Tạo mã ngẫu nhiên"><?= $icon('wand', 16) ?> Tạo mã</button>
-                </span>
+                </div>
+                <div class="v-activate">
+                    <label class="v-switch">
+                        <input type="checkbox" role="switch" name="status" value="running" aria-labelledby="v-activate-label" <?= ($old['status'] ?? '') === 'running' ? 'checked' : '' ?>>
+                        <span class="v-switch-track" aria-hidden="true"></span>
+                    </label>
+                    <span id="v-activate-label"><?= e(atr('Kích hoạt ngay')) ?></span>
+                </div>
+            </div>
+
+            <div class="v-card">
+                <div class="v-card-title"><?= $icon('file') ?> <?= e(atr('Mô tả mã (không bắt buộc)')) ?></div>
+                <div class="v-descriptions">
+                    <?php foreach (['vi' => atr('Tiếng Việt'), 'en' => atr('Tiếng Anh'), 'zh' => atr('Tiếng Trung (phồn thể)')] as $descriptionLang => $descriptionLabel): ?>
+                        <label class="v-f">
+                            <?= e($descriptionLabel) ?>
+                            <textarea name="description_<?= $descriptionLang ?>" rows="3" maxlength="500"><?= $val('description_' . $descriptionLang) ?></textarea>
+                        </label>
+                    <?php endforeach; ?>
+                </div>
             </div>
 
             <div class="v-cols">
                 <!-- Cột trái: thông tin ưu đãi + thời gian hiệu lực -->
                 <div class="v-card">
-                    <div class="v-card-title"><?= $icon('ticket') ?> Thông tin ưu đãi</div>
+                    <div class="v-card-title"><?= $icon('ticket') ?> <?= e(atr('Thông tin ưu đãi')) ?></div>
 
-                    <div class="v-f">
-                        <label class="v-label" for="v-type">Loại voucher<?= $req ?></label>
-                        <span class="v-icon-field">
-                            <?= $icon('percent') ?>
-                            <select name="type" id="v-type">
-                                <?php foreach ($typeGroups as $groupLabel => $groupTypes): ?>
-                                    <optgroup label="<?= e($groupLabel) ?>">
-                                        <?php foreach ($groupTypes as $key => $meta): ?>
-                                            <option value="<?= e($key) ?>"
-                                                data-value-label="<?= e($typeUi[$key]['label'] ?? 'Giá trị') ?>"
-                                                data-unit="<?= e($typeUi[$key]['unit'] ?? '') ?>"
-                                                data-ready="<?= $meta['ready'] ? '1' : '0' ?>"
-                                                <?= ($old['type'] ?? 'percent') === $key ? 'selected' : '' ?>>
-                                                <?= e($meta['label']) ?>
-                                            </option>
-                                        <?php endforeach; ?>
-                                    </optgroup>
-                                <?php endforeach; ?>
-                            </select>
-                        </span>
+                    <div class="v-type-row">
+                        <div class="v-f">
+                            <label class="v-label" for="v-type"><?= e(atr('Loại voucher')) ?><?= $req ?></label>
+                            <span class="v-icon-field">
+                                <?= $icon('percent') ?>
+                                <select name="type" id="v-type">
+                                    <?php foreach ($typeGroups as $groupLabel => $groupTypes): ?>
+                                        <optgroup label="<?= e($groupLabel) ?>">
+                                            <?php foreach ($groupTypes as $key => $meta): ?>
+                                                <option value="<?= e($key) ?>"
+                                                    data-value-label="<?= e($typeUi[$key]['label'] ?? atr('Giá trị')) ?>"
+                                                    data-unit="<?= e($typeUi[$key]['unit'] ?? '') ?>"
+                                                    data-ready="<?= $meta['ready'] ? '1' : '0' ?>"
+                                                    <?= ($old['type'] ?? 'percent') === $key ? 'selected' : '' ?>>
+                                                    <?= e($meta['label']) ?>
+                                                </option>
+                                            <?php endforeach; ?>
+                                        </optgroup>
+                                    <?php endforeach; ?>
+                                </select>
+                            </span>
+                        </div>
+
+                        <label class="v-f" data-types="buy_x_get_y"><span class="v-label-text"><?= e(atr('Số lượng món (X)')) ?><?= $req ?></span>
+                            <span class="v-input-unit">
+                                <input name="config_buy_qty" type="number" min="1" step="1" value="<?= $val('config_buy_qty', '4') ?>">
+                                <em><?= e(atr('ly')) ?></em>
+                            </span>
+                        </label>
                     </div>
 
                     <div class="v-pair">
                         <label class="v-f" data-types="percent fixed discount_item combo_price freeship">
-                            <span class="v-label-text"><span id="v-value-label">Giá trị</span><?= $req ?></span>
+                            <span class="v-label-text"><span id="v-value-label"><?= e(atr('Giá trị')) ?></span><?= $req ?></span>
                             <span class="v-input-unit">
                                 <input name="value" id="v-value" type="number" min="1" step="1" value="<?= $val('value') ?>" required>
                                 <em id="v-value-unit"></em>
                             </span>
                         </label>
 
-                        <label class="v-f" data-types="percent discount_item">Giảm tối đa
+                        <label class="v-f" data-types="percent discount_item"><?= e(atr('Giảm tối đa')) ?>
                             <span class="v-input-unit">
-                                <input name="max_discount" type="number" min="1" step="1" value="<?= $val('max_discount') ?>" placeholder="Không giới hạn">
+                                <input name="max_discount" type="number" min="1" step="1" value="<?= $val('max_discount') ?>" placeholder="<?= e(atr('Không giới hạn')) ?>">
                                 <em><?= e(currency()) ?></em>
                             </span>
                         </label>
 
-                        <label class="v-f" data-types="combo_price"><span class="v-label-text">Số món trong nhóm<?= $req ?></span>
+                        <label class="v-f" data-types="combo_price"><span class="v-label-text"><?= e(atr('Số món trong nhóm')) ?><?= $req ?></span>
                             <span class="v-input-unit">
                                 <input name="config_qty" type="number" min="1" step="1" value="<?= $val('config_qty', '2') ?>">
-                                <em>món</em>
-                            </span>
-                        </label>
-
-                        <label class="v-f" data-types="buy_x_get_y"><span class="v-label-text">Số món cần mua (X)<?= $req ?></span>
-                            <span class="v-input-unit">
-                                <input name="config_buy_qty" type="number" min="1" step="1" value="<?= $val('config_buy_qty', '4') ?>">
-                                <em>ly</em>
-                            </span>
-                        </label>
-
-                        <label class="v-f" data-types="freeship">Giảm ship tối đa
-                            <span class="v-input-unit">
-                                <input name="config_max_ship_discount" type="number" min="1" step="1" value="<?= $val('config_max_ship_discount') ?>" placeholder="Miễn toàn bộ phí ship">
-                                <em><?= e(currency()) ?></em>
+                                <em><?= e(atr('món')) ?></em>
                             </span>
                         </label>
                     </div>
 
-                    <div class="v-warn" id="v-warn" role="note" hidden>⚠ Chưa được hỗ trợ tại checkout</div>
+                    <div class="v-warn" id="v-warn" role="note" hidden><?= e(atr('⚠ Chưa được hỗ trợ tại checkout')) ?></div>
 
-                    <label class="v-f" data-types="discount_item combo_price">Món áp dụng
-                        <select name="product_ids[]" multiple size="6" data-placeholder="Tìm và chọn món...">
+                    <label class="v-f" data-types="combo_price"><?= e(atr('Món áp dụng')) ?>
+                        <select name="product_ids[]" multiple size="6" data-placeholder="<?= e(atr('Tìm và chọn món...')) ?>">
                             <?php foreach ($options['products'] as $p): ?>
                                 <option value="<?= (int)$p['id'] ?>" <?= in_array((string)$p['id'], (array)($old['product_ids'] ?? []), true) ? 'selected' : '' ?>><?= e($p['name']) ?></option>
                             <?php endforeach; ?>
                         </select>
                     </label>
 
-                    <label class="v-f" data-types="discount_item combo_price">Danh mục áp dụng
-                        <select name="category_ids[]" multiple size="5" data-placeholder="Tìm và chọn danh mục...">
+                    <label class="v-f" data-types="combo_price"><?= e(atr('Danh mục áp dụng')) ?>
+                        <select name="category_ids[]" multiple size="5" data-placeholder="<?= e(atr('Tìm và chọn danh mục...')) ?>">
                             <?php foreach ($options['categories'] as $c): ?>
                                 <option value="<?= (int)$c['id'] ?>" <?= in_array((string)$c['id'], (array)($old['category_ids'] ?? []), true) ? 'selected' : '' ?>><?= e($c['name']) ?></option>
                             <?php endforeach; ?>
                         </select>
                     </label>
 
-                    <p class="field-hint" data-types="discount_item combo_price">Đồng giá: để trống món và danh mục nghĩa là áp dụng cho mọi đồ uống. Giảm theo món / danh mục thì bắt buộc chọn.</p>
+                    <p class="field-hint" data-types="combo_price"><?= e(atr('Đồng giá: để trống món và danh mục nghĩa là áp dụng cho mọi đồ uống. Giảm theo món / danh mục thì bắt buộc chọn.')) ?></p>
 
                     <hr class="v-divider">
 
-                    <div class="v-card-title"><?= $icon('calendar') ?> Thời gian hiệu lực</div>
-                    <label class="v-f"><span class="v-label-text">Bắt đầu<?= $req ?></span>
+                    <div class="v-card-title"><?= $icon('calendar') ?> <?= e(atr('Thời gian hiệu lực')) ?></div>
+                    <label class="v-f"><span class="v-label-text"><?= e(atr('Bắt đầu')) ?><?= $req ?></span>
                         <span class="v-icon-field">
                             <?= $icon('calendar', 16) ?>
                             <input name="start_at" id="v-start" type="datetime-local" value="<?= e($defaultStart) ?>" required>
                         </span>
                     </label>
-                    <label class="v-f"><span class="v-label-text">Kết thúc<?= $req ?></span>
+                    <label class="v-f"><span class="v-label-text"><?= e(atr('Kết thúc')) ?><?= $req ?></span>
                         <span class="v-icon-field">
                             <?= $icon('calendar', 16) ?>
                             <input name="end_at" id="v-end" type="datetime-local" value="<?= e($defaultEnd) ?>" required<?= !empty($old['no_end']) ? ' disabled' : '' ?>>
                         </span>
                     </label>
-                    <label class="v-check"><input type="checkbox" name="no_end" id="v-no-end" value="1"<?= !empty($old['no_end']) ? ' checked' : '' ?>> Không giới hạn thời gian (chạy cho tới khi Tạm dừng hoặc xóa)</label>
-                    <div class="v-quick" role="group" aria-label="Chọn nhanh thời hạn">
-                        <span class="v-muted-icon" title="Thời hạn nhanh"><?= $icon('clock', 16) ?></span>
+                    <label class="v-check"><input type="checkbox" name="no_end" id="v-no-end" value="1"<?= !empty($old['no_end']) ? ' checked' : '' ?>> <?= e(atr('Không giới hạn thời gian (chạy cho tới khi Tạm dừng hoặc xóa)')) ?></label>
+                    <div class="v-quick" role="group" aria-label="<?= e(atr('Chọn nhanh thời hạn')) ?>">
+                        <span class="v-muted-icon" title="<?= e(atr('Thời hạn nhanh')) ?>"><?= $icon('clock', 16) ?></span>
                         <?php foreach ([7, 30, 90] as $days): ?>
-                            <button type="button" class="v-chip<?= $old === [] && $days === 30 ? ' is-active' : '' ?>" data-days="<?= $days ?>"><?= $days ?> ngày</button>
+                            <button type="button" class="v-chip<?= $old === [] && $days === 30 ? ' is-active' : '' ?>" data-days="<?= $days ?>"><?= $days ?> <?= e(atr('ngày')) ?></button>
                         <?php endforeach; ?>
                     </div>
                     <p class="v-tz"><?= $icon('globe', 16) ?> <?= e($timezoneLabel) ?></p>
@@ -415,88 +432,88 @@ admin_header('Mã giảm giá');
 
                 <!-- Cột phải: điều kiện sử dụng + kết hợp mã khác -->
                 <div class="v-card">
-                    <div class="v-card-title"><?= $icon('sliders') ?> Điều kiện sử dụng</div>
+                    <div class="v-card-title"><?= $icon('sliders') ?> <?= e(atr('Điều kiện sử dụng')) ?></div>
 
                     <div class="v-f">
-                        <label class="v-label" for="v-min-preset">Đơn hàng tối thiểu</label>
+                        <label class="v-label" for="v-min-preset"><?= e(atr('Đơn hàng tối thiểu')) ?></label>
                         <span class="v-icon-field">
                             <?= $icon('cart') ?>
                             <select id="v-min-preset">
-                                <option value="0">Không yêu cầu</option>
+                                <option value="0"><?= e(atr('Không yêu cầu')) ?></option>
                                 <?php foreach ([30000, 50000, 100000, 150000, 200000] as $preset): ?>
                                     <option value="<?= $preset ?>"><?= number_format($preset) . ' ' . e(currency()) ?></option>
                                 <?php endforeach; ?>
-                                <option value="custom">Tùy chọn...</option>
+                                <option value="custom"><?= e(atr('Tùy chọn...')) ?></option>
                             </select>
                         </span>
                         <span class="v-input-unit" id="v-min-custom" hidden>
-                            <input name="min_order" id="v-min-order" type="number" min="0" step="1" value="<?= $val('min_order', '0') ?>" aria-label="Đơn hàng tối thiểu">
+                            <input name="min_order" id="v-min-order" type="number" min="0" step="1" value="<?= $val('min_order', '0') ?>" aria-label="<?= e(atr('Đơn hàng tối thiểu')) ?>">
                             <em><?= e(currency()) ?></em>
                         </span>
                     </div>
 
                     <div class="v-f">
-                        <label class="v-label" for="v-quota-mode">Tổng lượt sử dụng<span class="v-req" id="v-quota-req" aria-hidden="true" hidden>*</span></label>
+                        <label class="v-label" for="v-quota-mode"><?= e(atr('Tổng lượt sử dụng')) ?><span class="v-req" id="v-quota-req" aria-hidden="true" hidden>*</span></label>
                         <span class="v-icon-field">
                             <?= $icon('infinity') ?>
                             <select id="v-quota-mode">
-                                <option value="unlimited" <?= ($old['total_quota'] ?? '') === '' ? 'selected' : '' ?>>Không giới hạn</option>
-                                <option value="limited" <?= ($old['total_quota'] ?? '') !== '' ? 'selected' : '' ?>>Giới hạn số lượt</option>
+                                <option value="unlimited" <?= ($old['total_quota'] ?? '') === '' ? 'selected' : '' ?>><?= e(atr('Không giới hạn')) ?></option>
+                                <option value="limited" <?= ($old['total_quota'] ?? '') !== '' ? 'selected' : '' ?>><?= e(atr('Giới hạn số lượt')) ?></option>
                             </select>
                         </span>
                         <span class="v-input-unit" id="v-quota-box" hidden>
-                            <input name="total_quota" id="v-quota" type="number" min="1" step="1" value="<?= $val('total_quota') ?>" aria-label="Tổng số lượt sử dụng">
-                            <em>lượt</em>
+                            <input name="total_quota" id="v-quota" type="number" min="1" step="1" value="<?= $val('total_quota') ?>" aria-label="<?= e(atr('Tổng số lượt sử dụng')) ?>">
+                            <em><?= e(atr('lượt')) ?></em>
                         </span>
                     </div>
 
                     <div class="v-f">
-                        <label class="v-label" for="v-audience">Đối tượng áp dụng</label>
+                        <label class="v-label" for="v-audience"><?= e(atr('Đối tượng áp dụng')) ?></label>
                         <span class="v-icon-field">
                             <?= $icon('users') ?>
                             <select name="audience" id="v-audience">
-                                <option value="all" <?= ($old['audience'] ?? 'all') === 'all' ? 'selected' : '' ?>>Tất cả khách hàng</option>
-                                <option value="login" <?= ($old['audience'] ?? '') === 'login' ? 'selected' : '' ?>>Thành viên đăng nhập</option>
-                                <option value="assigned" <?= ($old['audience'] ?? '') === 'assigned' ? 'selected' : '' ?>>Chỉ khách được tặng</option>
+                                <option value="all" <?= ($old['audience'] ?? 'all') === 'all' ? 'selected' : '' ?>><?= e(atr('Tất cả khách hàng')) ?></option>
+                                <option value="login" <?= ($old['audience'] ?? '') === 'login' ? 'selected' : '' ?>><?= e(atr('Thành viên đăng nhập')) ?></option>
+                                <option value="assigned" <?= ($old['audience'] ?? '') === 'assigned' ? 'selected' : '' ?>><?= e(atr('Chỉ khách được tặng')) ?></option>
                             </select>
                         </span>
                     </div>
 
                     <?php /* Chỉ hiện khi Đối tượng = "Chỉ khách được tặng". Dòng điều kiện do JS dựng từ $grantUi (lib/voucher_grant.php). */ ?>
                     <div class="v-grant" id="v-grant" hidden>
-                        <strong class="v-grant-title"><?= $icon('users', 16) ?> Tài khoản được nhận mã</strong>
-                        <div class="v-grant-match" role="radiogroup" aria-label="Cách khớp điều kiện">
-                            <span>Khớp</span>
-                            <label><input type="radio" name="grant_match" value="all" <?= ($old['grant_match'] ?? 'all') !== 'any' ? 'checked' : '' ?>> Tất cả điều kiện</label>
-                            <label><input type="radio" name="grant_match" value="any" <?= ($old['grant_match'] ?? '') === 'any' ? 'checked' : '' ?>> Một trong các điều kiện</label>
+                        <strong class="v-grant-title"><?= $icon('users', 16) ?> <?= e(atr('Tài khoản được nhận mã')) ?></strong>
+                        <div class="v-grant-match" role="radiogroup" aria-label="<?= e(atr('Cách khớp điều kiện')) ?>">
+                            <span><?= e(atr('Khớp')) ?></span>
+                            <label><input type="radio" name="grant_match" value="all" <?= ($old['grant_match'] ?? 'all') !== 'any' ? 'checked' : '' ?>> <?= e(atr('Tất cả điều kiện')) ?></label>
+                            <label><input type="radio" name="grant_match" value="any" <?= ($old['grant_match'] ?? '') === 'any' ? 'checked' : '' ?>> <?= e(atr('Một trong các điều kiện')) ?></label>
                         </div>
                         <div class="v-grant-rules" id="v-grant-rules"></div>
-                        <button type="button" class="v-grant-add" id="v-grant-add">+ Thêm điều kiện</button>
+                        <button type="button" class="v-grant-add" id="v-grant-add"><?= e(atr('+ Thêm điều kiện')) ?></button>
                         <p class="v-grant-count" id="v-grant-count" aria-live="polite"></p>
-                        <label class="v-f">Phát mã
+                        <label class="v-f"><?= e(atr('Phát mã')) ?>
                             <select name="grant_mode" id="v-grant-mode">
-                                <option value="auto" <?= ($old['grant_mode'] ?? 'auto') !== 'once' ? 'selected' : '' ?>>Tự động — phát cả cho tài khoản khớp về sau</option>
-                                <option value="once" <?= ($old['grant_mode'] ?? '') === 'once' ? 'selected' : '' ?>>Một lần — chỉ phát cho tài khoản đang khớp lúc lưu</option>
+                                <option value="auto" <?= ($old['grant_mode'] ?? 'auto') !== 'once' ? 'selected' : '' ?>><?= e(atr('Tự động — phát cả cho tài khoản khớp về sau')) ?></option>
+                                <option value="once" <?= ($old['grant_mode'] ?? '') === 'once' ? 'selected' : '' ?>><?= e(atr('Một lần — chỉ phát cho tài khoản đang khớp lúc lưu')) ?></option>
                             </select>
                         </label>
                     </div>
                     <template id="v-grant-row">
                         <div class="v-grant-row">
-                            <select data-g="field" aria-label="Điều kiện">
+                            <select data-g="field" aria-label="<?= e(atr('Điều kiện')) ?>">
                                 <?php foreach ($grantUi['fields'] as $key => $field): ?>
                                     <option value="<?= e($key) ?>"><?= e($field['label']) ?></option>
                                 <?php endforeach; ?>
                             </select>
-                            <select data-g="op" aria-label="So sánh"></select>
+                            <select data-g="op" aria-label="<?= e(atr('So sánh')) ?>"></select>
                             <span class="v-grant-value" data-g="value"></span>
-                            <button type="button" class="v-grant-remove" data-g="remove" aria-label="Xóa điều kiện"><?= $icon('x', 16) ?></button>                        </div>
+                            <button type="button" class="v-grant-remove" data-g="remove" aria-label="<?= e(atr('Xóa điều kiện')) ?>"><?= $icon('x', 16) ?></button>                        </div>
                     </template>
 
                     <div class="v-f">
-                        <label class="v-label" for="v-per-user">Số lượt mỗi khách</label>
+                        <label class="v-label" for="v-per-user"><?= e(atr('Số lượt mỗi khách')) ?></label>
                         <span class="v-icon-field">
                             <?= $icon('user') ?>
-                            <input name="per_user_limit" id="v-per-user" type="number" min="1" step="1" value="<?= $val('per_user_limit', '1') ?>" placeholder="Không giới hạn">
+                            <input name="per_user_limit" id="v-per-user" type="number" min="1" step="1" value="<?= $val('per_user_limit', '1') ?>" placeholder="<?= e(atr('Không giới hạn')) ?>">
                         </span>
                     </div>
 
@@ -505,25 +522,25 @@ admin_header('Mã giảm giá');
                     <div class="v-combine">
                         <span class="v-muted-icon"><?= $icon('layers') ?></span>
                         <div class="v-combine-text">
-                            <strong id="v-stackable-label">Kết hợp mã khác</strong>
-                            <span>Tối đa <?= voucher_max_per_order() ?> mã / đơn · <a href="#v-max-per-order" data-v-goto-max>Đổi</a></span>
+                            <strong id="v-stackable-label"><?= e(atr('Kết hợp mã khác')) ?></strong>
+                            <span><?= e(atr('Tối đa %s mã / đơn', voucher_max_per_order())) ?> · <a href="#v-max-per-order" data-v-goto-max><?= e(atr('Đổi')) ?></a></span>
                         </div>
                         <label class="v-switch">
                             <input type="checkbox" role="switch" name="stackable" id="v-stackable" value="1" aria-labelledby="v-stackable-label" <?= ($old === [] || !empty($old['stackable'])) ? 'checked' : '' ?>>
                             <span class="v-switch-track" aria-hidden="true"></span>
                         </label>
                     </div>
-                    <p class="v-note"><?= $icon('info', 14) ?> Khi tắt, voucher không được dùng chung với mã khác.</p>
+                    <p class="v-note"><?= $icon('info', 14) ?> <?= e(atr('Khi tắt, voucher không được dùng chung với mã khác.')) ?></p>
                 </div>
             </div>
 
             <fieldset data-types="gift buy_x_get_y" id="v-rewards" class="v-rewards">
-                <legend>Phần thưởng<?= $req ?></legend>
-                <p class="field-hint">Mua X tặng Y: nhận thưởng mỗi khi đủ X ly (20 ly với X = 10 thì nhận 2 lần). Riêng "Miễn phí ly giá thấp nhất": ly tặng nằm trong giỏ nên cần X + số ly tặng (Mua 4 tặng 1 cần 5 ly). Tặng quà: nhận 1 lần khi đơn đạt mức tối thiểu. Có thể thêm tối đa 5 phần thưởng. Chưa dùng được: "Tặng lượt chơi mini-game" (mã có phần thưởng này sẽ không áp được ở giỏ hàng).</p>
+                <legend><?= e(atr('Phần thưởng')) ?><?= $req ?></legend>
+                <p class="field-hint"><?= e(atr('Mua X tặng Y: nhận thưởng mỗi khi đủ X ly (20 ly với X = 10 thì nhận 2 lần). Riêng "Miễn phí ly giá thấp nhất": ly tặng nằm trong giỏ nên cần X + số ly tặng (Mua 4 tặng 1 cần 5 ly). Tặng quà: nhận 1 lần khi đơn đạt mức tối thiểu. Có thể thêm tối đa 5 phần thưởng. Chưa dùng được: "Tặng lượt chơi mini-game" (mã có phần thưởng này sẽ không áp được ở giỏ hàng).')) ?></p>
                 <div id="v-reward-list"></div>
-                <p class="v-r-empty" id="v-reward-empty" hidden>Chưa có phần thưởng nào. Bấm "Thêm phần thưởng" bên dưới.</p>
+                <p class="v-r-empty" id="v-reward-empty" hidden><?= e(atr('Chưa có phần thưởng nào. Bấm "Thêm phần thưởng" bên dưới.')) ?></p>
                 <div class="v-r-footer">
-                    <button class="btn" type="button" id="v-reward-add">+ Thêm phần thưởng</button>
+                    <button class="btn" type="button" id="v-reward-add"><?= e(atr('+ Thêm phần thưởng')) ?></button>
                     <span class="v-r-count" id="v-reward-count"></span>
                 </div>
             </fieldset>
@@ -533,36 +550,36 @@ admin_header('Mã giảm giá');
                     <div class="v-r-head">
                         <span class="v-r-icon" data-role="icon" aria-hidden="true"></span>
                         <div class="v-r-title">
-                            <strong data-role="title">Phần thưởng</strong>
+                            <strong data-role="title"><?= e(atr('Phần thưởng')) ?></strong>
                             <span data-role="subtitle"></span>
                         </div>
                         <div class="v-r-actions">
-                            <button type="button" data-role="up" title="Chuyển lên" aria-label="Chuyển phần thưởng lên">↑</button>
-                            <button type="button" data-role="down" title="Chuyển xuống" aria-label="Chuyển phần thưởng xuống">↓</button>
-                            <button type="button" data-role="copy" title="Nhân bản" aria-label="Nhân bản phần thưởng">⧉</button>
-                            <button type="button" data-role="remove" class="is-danger" title="Xóa phần thưởng" aria-label="Xóa phần thưởng">🗑</button>
+                            <button type="button" data-role="up" title="<?= e(atr('Chuyển lên')) ?>" aria-label="<?= e(atr('Chuyển phần thưởng lên')) ?>">↑</button>
+                            <button type="button" data-role="down" title="<?= e(atr('Chuyển xuống')) ?>" aria-label="<?= e(atr('Chuyển phần thưởng xuống')) ?>">↓</button>
+                            <button type="button" data-role="copy" title="<?= e(atr('Nhân bản')) ?>" aria-label="<?= e(atr('Nhân bản phần thưởng')) ?>">⧉</button>
+                            <button type="button" data-role="remove" class="is-danger" title="<?= e(atr('Xóa phần thưởng')) ?>" aria-label="<?= e(atr('Xóa phần thưởng')) ?>">🗑</button>
                         </div>
                     </div>
 
                     <div class="v-r-body">
                         <div class="v-r-grid">
                             <div class="v-r-field">
-                                <label class="v-r-label">Loại phần thưởng
+                                <label class="v-r-label"><?= e(atr('Loại phần thưởng')) ?>
                                     <select name="rewards[__i__][kind]" data-role="kind">
                                         <?php foreach ($rewardKinds as $key => $meta): ?>
                                             <option value="<?= e($key) ?>"><?= e($meta['label']) ?></option>
                                         <?php endforeach; ?>
                                     </select>
                                 </label>
-                                <span class="v-r-badge" data-role="badge" hidden>⚠ Chưa áp dụng ở checkout</span>
+                                <span class="v-r-badge" data-role="badge" hidden><?= e(atr('⚠ Chưa áp dụng ở checkout')) ?></span>
                             </div>
 
                             <div class="v-r-field">
-                                <span class="v-r-label">Số lượng mỗi lần</span>
+                                <span class="v-r-label"><?= e(atr('Số lượng mỗi lần')) ?></span>
                                 <div class="v-r-stepper">
-                                    <button type="button" data-role="dec" aria-label="Giảm số lượng">−</button>
-                                    <input name="rewards[__i__][qty]" type="number" min="1" max="99" step="1" value="1" aria-label="Số lượng mỗi lần">
-                                    <button type="button" data-role="inc" aria-label="Tăng số lượng">+</button>
+                                    <button type="button" data-role="dec" aria-label="<?= e(atr('Giảm số lượng')) ?>">−</button>
+                                    <input name="rewards[__i__][qty]" type="number" min="1" max="99" step="1" value="1" aria-label="<?= e(atr('Số lượng mỗi lần')) ?>">
+                                    <button type="button" data-role="inc" aria-label="<?= e(atr('Tăng số lượng')) ?>">+</button>
                                     <span class="v-r-unit" data-role="unit"></span>
                                 </div>
                             </div>
@@ -572,18 +589,17 @@ admin_header('Mã giảm giá');
 
                         <div class="v-r-grid">
                             <div class="v-r-field" data-kinds="gift_drink gift_topping">
-                                <label class="v-r-label">Cách tặng
+                                <label class="v-r-label"><?= e(atr('Cách tặng')) ?>
                                     <select name="rewards[__i__][mode]">
-                                        <option value="fixed">Cố định một món</option>
-                                        <option value="choose">Khách chọn</option>
+                                        <option value="fixed"><?= e(atr('Cố định món đã chọn')) ?></option>
+                                        <option value="choose"><?= e(atr('Khách tự chọn')) ?></option>
                                     </select>
                                 </label>
-                                <small class="v-r-help" data-role="mode-help"></small>
                             </div>
 
                             <div class="v-r-field" data-kinds="gift_drink">
-                                <span class="v-r-label">Món nước tặng <span class="v-r-hint" data-role="pick-hint"></span></span>
-                                <select name="rewards[__i__][product_ids][]" multiple size="5" data-placeholder="Tìm và chọn món...">
+                                <span class="v-r-label"><?= e(atr('Món tặng')) ?> <span class="v-r-hint" data-role="pick-hint"></span></span>
+                                <select name="rewards[__i__][product_ids][]" multiple size="5" data-placeholder="<?= e(atr('Tìm và chọn món...')) ?>">
                                     <?php foreach ($options['products'] as $p): ?>
                                         <option value="<?= (int)$p['id'] ?>"><?= e($p['name']) ?></option>
                                     <?php endforeach; ?>
@@ -591,8 +607,8 @@ admin_header('Mã giảm giá');
                             </div>
 
                             <div class="v-r-field" data-kinds="gift_topping">
-                                <span class="v-r-label">Topping tặng <span class="v-r-hint" data-role="pick-hint"></span></span>
-                                <select name="rewards[__i__][topping_ids][]" multiple size="5" data-placeholder="Tìm và chọn topping...">
+                                <span class="v-r-label"><?= e(atr('Topping tặng')) ?> <span class="v-r-hint" data-role="pick-hint"></span></span>
+                                <select name="rewards[__i__][topping_ids][]" multiple size="5" data-placeholder="<?= e(atr('Tìm và chọn topping...')) ?>">
                                     <?php foreach ($options['toppings'] as $t): ?>
                                         <option value="<?= (int)$t['id'] ?>"><?= e($t['name']) ?></option>
                                     <?php endforeach; ?>
@@ -601,22 +617,22 @@ admin_header('Mã giảm giá');
                         </div>
 
                         <div class="v-r-grid" data-kinds="pickup_gift">
-                            <label class="v-r-field v-r-wide">Tên quà
-                                <input name="rewards[__i__][title]" maxlength="120" placeholder="VD: Phiếu mua hàng Bách Hóa Xanh">
+                            <label class="v-r-field v-r-wide"><?= e(atr('Tên quà')) ?>
+                                <input name="rewards[__i__][title]" maxlength="120" placeholder="<?= e(atr('VD: Phiếu mua hàng Bách Hóa Xanh')) ?>">
                             </label>
-                            <label class="v-r-field v-r-wide">Ghi chú cho khách / nhân viên
-                                <input name="rewards[__i__][note]" maxlength="255" placeholder="VD: Nhận tại quầy, xuất trình đơn hàng">
+                            <label class="v-r-field v-r-wide"><?= e(atr('Ghi chú cho khách / nhân viên')) ?>
+                                <input name="rewards[__i__][note]" maxlength="255" placeholder="<?= e(atr('VD: Nhận tại quầy, xuất trình đơn hàng')) ?>">
                             </label>
-                            <label class="v-r-field">Mã đối tác (nếu có)
+                            <label class="v-r-field"><?= e(atr('Mã đối tác (nếu có)')) ?>
                                 <input name="rewards[__i__][partner_code]" maxlength="80" autocomplete="off">
                             </label>
                             <label class="v-r-field v-r-check">
-                                <input type="checkbox" name="rewards[__i__][show_code]" value="1"> Hiện mã này cho khách thấy
+                                <input type="checkbox" name="rewards[__i__][show_code]" value="1"> <?= e(atr('Hiện mã này cho khách thấy')) ?>
                             </label>
                         </div>
 
                         <div class="v-r-grid" data-kinds="voucher">
-                            <label class="v-r-field v-r-wide">Voucher được tặng (dùng theo thời gian hiệu lực của voucher đó)
+                            <label class="v-r-field v-r-wide"><?= e(atr('Voucher được tặng (dùng theo thời gian hiệu lực của voucher đó)')) ?>
                                 <select name="rewards[__i__][voucher_id]">
                                     <?php foreach ($options['vouchers'] as $other): ?>
                                         <option value="<?= (int)$other['id'] ?>"><?= e($other['code']) ?></option>
@@ -628,24 +644,9 @@ admin_header('Mã giảm giá');
                 </div>
             </template>
 
-            <div class="v-status">
-                <span class="v-status-icon"><?= $icon('power') ?></span>
-                <div class="v-status-text">
-                    <strong>Trạng thái ban đầu</strong>
-                    <span id="v-status-hint"></span>
-                </div>
-                <span class="v-icon-field v-status-select">
-                    <?= $icon('file', 16) ?>
-                    <select name="status" id="v-status" aria-label="Trạng thái ban đầu">
-                        <option value="draft" <?= ($old['status'] ?? 'draft') === 'draft' ? 'selected' : '' ?>>Bản nháp</option>
-                        <option value="running" <?= ($old['status'] ?? '') === 'running' ? 'selected' : '' ?>>Chạy ngay</option>
-                    </select>
-                </span>
-            </div>
-
             <footer class="v-modal-foot">
-                <button type="button" class="btn" data-v-close>Hủy</button>
-                <button class="btn primary v-submit v-cta" type="submit"><span class="v-cta-icon"><?= $icon('plus', 14) ?></span> Tạo mã giảm giá</button>
+                <button type="button" class="btn" data-v-close><?= e(atr('Hủy')) ?></button>
+                <button class="btn primary v-submit v-cta" type="submit"><span class="v-cta-icon"><?= $icon('plus', 14) ?></span> <?= e(atr('Tạo mã giảm giá')) ?></button>
             </footer>
         </form>
     </dialog>
@@ -657,98 +658,107 @@ admin_header('Mã giảm giá');
             <header class="v-modal-head">
                 <span class="v-modal-icon"><?= $icon('ticket', 22) ?></span>
                 <div>
-                    <h2 id="v-uses-title">Các lần dùng mã</h2>
+                    <h2 id="v-uses-title"><?= e(atr('Các lần dùng mã')) ?></h2>
                     <p id="v-uses-sub"></p>
                 </div>
-                <button type="button" class="v-icon-btn" data-v-uses-close aria-label="Đóng"><?= $icon('x') ?></button>
+                <button type="button" class="v-icon-btn" data-v-uses-close aria-label="<?= e(atr('Đóng')) ?>"><?= $icon('x') ?></button>
             </header>
             <p class="field-hint v-uses-state" id="v-uses-state" role="status"></p>
             <div class="table-wrap" id="v-uses-wrap" hidden>
                 <table>
                     <thead>
                         <tr>
-                            <th>Giờ dùng</th>
-                            <th>Đơn hàng</th>
-                            <th>Khách</th>
-                            <th>Giảm</th>
-                            <th>Trạng thái</th>
+                            <th><?= e(atr('Giờ dùng')) ?></th>
+                            <th><?= e(atr('Đơn hàng')) ?></th>
+                            <th><?= e(atr('Khách')) ?></th>
+                            <th><?= e(atr('Giảm')) ?></th>
+                            <th><?= e(atr('Trạng thái')) ?></th>
                         </tr>
                     </thead>
                     <tbody id="v-uses-rows"></tbody>
                 </table>
             </div>
             <footer class="v-modal-foot">
-                <button type="button" class="btn" data-v-uses-close>Đóng</button>
+                <button type="button" class="btn" data-v-uses-close><?= e(atr('Đóng')) ?></button>
             </footer>
         </div>
     </dialog>
 
     <?php /* Ba tab: Danh sách mã | Loại voucher | Danh mục điều kiện nhận mã. JS chuyển tab, nhớ qua #hash. */ ?>
-    <nav class="v-tabs" role="tablist" aria-label="Quản lý voucher">
-        <button type="button" role="tab" class="v-tab" id="v-tabbtn-list" data-v-tab="list" aria-controls="v-tab-list" aria-selected="<?= $activeTab === 'list' ? 'true' : 'false' ?>">1. Danh sách mã</button>
-        <button type="button" role="tab" class="v-tab" id="v-tabbtn-types" data-v-tab="types" aria-controls="v-tab-types" aria-selected="<?= $activeTab === 'types' ? 'true' : 'false' ?>">2. Loại voucher</button>
-        <button type="button" role="tab" class="v-tab" id="v-tabbtn-fields" data-v-tab="fields" aria-controls="v-tab-fields" aria-selected="<?= $activeTab === 'fields' ? 'true' : 'false' ?>">3. Danh mục điều kiện nhận mã</button>
+    <nav class="v-tabs" role="tablist" aria-label="<?= e(atr('Quản lý voucher')) ?>">
+        <button type="button" role="tab" class="v-tab" id="v-tabbtn-list" data-v-tab="list" aria-controls="v-tab-list" aria-selected="<?= $activeTab === 'list' ? 'true' : 'false' ?>"><?= e(atr('1. Danh sách mã')) ?></button>
+        <button type="button" role="tab" class="v-tab" id="v-tabbtn-types" data-v-tab="types" aria-controls="v-tab-types" aria-selected="<?= $activeTab === 'types' ? 'true' : 'false' ?>"><?= e(atr('2. Loại voucher')) ?></button>
+        <button type="button" role="tab" class="v-tab" id="v-tabbtn-fields" data-v-tab="fields" aria-controls="v-tab-fields" aria-selected="<?= $activeTab === 'fields' ? 'true' : 'false' ?>"><?= e(atr('3. Danh mục điều kiện nhận mã')) ?></button>
     </nav>
 
     <div class="v-tabpanel" id="v-tab-list" role="tabpanel" aria-labelledby="v-tabbtn-list"<?= $activeTab === 'list' ? '' : ' hidden' ?>>
     <section class="panel" id="v-list">
         <div class="v-list-head">
-            <h2>Danh sách mã</h2>
-            <button type="button" class="btn primary v-cta" data-v-open><span class="v-cta-icon"><?= $icon('plus', 14) ?></span> Tạo mã giảm giá</button>
+            <h2><?= e(atr('Danh sách mã')) ?></h2>
+            <button type="button" class="btn primary v-cta" data-v-open><span class="v-cta-icon"><?= $icon('plus', 14) ?></span> <?= e(atr('Tạo mã giảm giá')) ?></button>
         </div>
         <div class="table-wrap">
             <table>
                 <thead>
                     <tr>
-                        <th>Mã</th>
-                        <th>Giảm</th>
-                        <th>Đơn tối thiểu</th>
-                        <th>Đã dùng / Tổng</th>
-                        <th>Mỗi khách</th>
-                        <th>Đối tượng</th>
+                        <th><?= e(atr('Mã')) ?></th>
+                        <th><?= e(atr('Giảm')) ?></th>
+                        <th><?= e(atr('Đơn tối thiểu')) ?></th>
+                        <th><?= e(atr('Đã dùng / Tổng')) ?></th>
+                        <th><?= e(atr('Mỗi khách')) ?></th>
+                        <th><?= e(atr('Đối tượng')) ?></th>
                         <th>Song song</th>
-                        <th>Hiệu lực</th>
-                        <th>Trạng thái</th>
+                        <th><?= e(atr('Hiệu lực')) ?></th>
+                        <th><?= e(atr('Trạng thái')) ?></th>
                         <th></th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (!$vouchers): ?>
-                        <tr><td colspan="10">Chưa có mã nào.</td></tr>
+                        <tr><td colspan="10"><?= e(atr('Chưa có mã nào.')) ?></td></tr>
                     <?php endif; ?>
                     <?php foreach ($vouchers as $v): ?>
                         <?php
                         if ((int)$v['is_ended']) {
-                            $label = 'Đã hết hạn';
+                            $label = atr('Đã hết hạn');
                         } elseif ($v['status'] === 'running' && (int)$v['is_waiting']) {
-                            $label = 'Chờ đến giờ';
+                            $label = atr('Chờ đến giờ');
                         } else {
                             $label = $statusLabels[$v['status']] ?? $v['status'];
                         }
                         ?>
                         <tr>
-                            <td><code><?= e($v['code']) ?></code></td>
+                            <td><code><?= e($v['code']) ?></code>
+                                <?php if (!empty($voucherChildren[(int)$v['id']])): ?>
+                                    <details class="v-child-codes">
+                                        <summary><?= e(atr('%s mã con', count($voucherChildren[(int)$v['id']]))) ?></summary>
+                                        <ul><?php foreach ($voucherChildren[(int)$v['id']] as $child): ?>
+                                            <li><code><?= e($child['code']) ?></code> · <?= e($statusLabels[$child['status']] ?? $child['status']) ?> · <?= (int)$child['used_count'] ?>/<?= $child['total_quota'] === null ? '∞' : (int)$child['total_quota'] ?></li>
+                                        <?php endforeach; ?></ul>
+                                    </details>
+                                <?php endif; ?>
+                            </td>
                             <td>
                                 <strong><?= e($types[$v['type']]['label'] ?? $v['type']) ?></strong><br>
                                 <?= e(voucher_admin_summary($v, $rewardsByVoucher[(int)$v['id']] ?? [])) ?>
                             </td>
                             <td><?= number_format((int)$v['min_order']) ?></td>
                             <td>
-                                <button type="button" class="v-uses-btn" data-v-uses="<?= (int)$v['id'] ?>" data-code="<?= e($v['code']) ?>" aria-label="Xem các lần dùng mã <?= e($v['code']) ?>" title="Xem chi tiết các lần dùng">
+                                <button type="button" class="v-uses-btn" data-v-uses="<?= (int)$v['id'] ?>" data-code="<?= e($v['code']) ?>" aria-label="<?= e(atr('Xem các lần dùng mã %s', $v['code'])) ?>" title="<?= e(atr('Xem chi tiết các lần dùng')) ?>">
                                     <?= (int)$v['used_count'] ?> / <?= $v['total_quota'] === null ? '∞' : (int)$v['total_quota'] ?>
                                 </button>
                             </td>
                             <td><?= $v['audience'] === 'all' ? '∞' : (int)$v['per_user_limit'] ?></td>
                             <td>
-                                <?= ['all' => 'Tất cả', 'login' => 'Thành viên', 'assigned' => 'Khách được tặng'][$v['audience']] ?? e($v['audience']) ?>
+                                <?= ['all' => atr('Tất cả'), 'login' => atr('Thành viên'), 'assigned' => atr('Khách được tặng')][$v['audience']] ?? e($v['audience']) ?>
                                 <?php if ($v['audience'] === 'assigned'): ?>
                                     (<?= (int)$v['assigned_count'] ?>)
                                     <?php $grantConfig = voucher_grant_config($v); ?>
                                     <?php if ($grantConfig): ?><br><small class="field-hint"><?= e(voucher_grant_summary($grantConfig)) ?></small><?php endif; ?>
                                 <?php endif; ?>
                             </td>
-                            <td><?= (int)($v['stackable'] ?? 1) ? 'Có' : 'Không' ?></td>
-                            <td><?= e(voucher_admin_from_utc($v['start_at'])) ?><br><?= $v['end_at'] === null ? 'Không giới hạn' : e(voucher_admin_from_utc($v['end_at'])) ?></td>
+                            <td><?= (int)($v['stackable'] ?? 1) ? atr('Có') : atr('Không') ?></td>
+                            <td><?= e(voucher_admin_from_utc($v['start_at'])) ?><br><?= $v['end_at'] === null ? atr('Không giới hạn') : e(voucher_admin_from_utc($v['end_at'])) ?></td>
                             <td><?= e($label) ?></td>
                             <td>
                                 <div class="v-row-actions">
@@ -756,17 +766,17 @@ admin_header('Mã giảm giá');
                                         <?= csrf_field() ?>
                                         <input type="hidden" name="action" value="toggle">
                                         <input type="hidden" name="id" value="<?= (int)$v['id'] ?>">
-                                        <button class="btn" type="submit"><?= $v['status'] === 'running' ? 'Tạm dừng' : 'Bật' ?></button>
+                                        <button class="btn" type="submit"><?= $v['status'] === 'running' ? atr('Tạm dừng') : atr('Bật') ?></button>
                                     </form>
                                     <?php $canDelete = $v['status'] !== 'running' || (int)$v['is_ended']; ?>
-                                    <?php /* Chỉ xóa được khi Tạm dừng / Nháp / đã hết hạn (server cũng chặn). Mã đã dùng vẫn xóa được: lịch sử đơn đọc từ bản chụp trong voucher_uses. */ ?>
+                                    <?php /* Chỉ xóa được khi Tạm dừng / đã hết hạn và chưa có mã con. */ ?>
                                     <form method="post" data-v-delete="<?= e($v['code']) ?>" data-v-assigned="<?= (int)$v['assigned_unused_count'] ?>" data-v-orders="<?= (int)$v['order_use_count'] ?>">
                                         <?= csrf_field() ?>
                                         <input type="hidden" name="action" value="delete">
                                         <input type="hidden" name="id" value="<?= (int)$v['id'] ?>">
                                         <button class="btn v-delete-btn" type="submit"
-                                            <?= $canDelete ? 'title="Xóa mã ' . e($v['code']) . '"' : 'disabled title="Mã đang chạy và còn hạn. Hãy bấm Tạm dừng trước khi xóa."' ?>
-                                            aria-label="Xóa mã <?= e($v['code']) ?>"><?= $icon('trash', 16) ?></button>
+                                            <?= $canDelete ? 'title="' . e(atr('Xóa mã %s', $v['code'])) . '"' : 'disabled title="' . e(atr('Mã đang chạy và còn hạn. Hãy bấm Tạm dừng trước khi xóa.')) . '"' ?>
+                                            aria-label="<?= e(atr('Xóa mã %s', $v['code'])) ?>"><?= $icon('trash', 16) ?></button>
                                     </form>
                                 </div>
                             </td>
@@ -781,21 +791,21 @@ admin_header('Mã giảm giá');
     <div class="v-tabpanel" id="v-tab-types" role="tabpanel" aria-labelledby="v-tabbtn-types"<?= $activeTab === 'types' ? '' : ' hidden' ?>>
     <?php /* Loại voucher (bảng voucher_type): MKT đề xuất (Chờ IT), IT viết code rồi bật Hoạt động. Không xóa. */ ?>
     <section class="panel" id="v-typedefs">
-        <h2>Loại voucher</h2>
-        <p class="field-hint">MKT thêm loại mới ở form bên dưới (trạng thái <strong>Chờ IT</strong>). IT viết cách tính trong code rồi bấm <strong>Bật</strong>; chỉ loại <strong>Hoạt động</strong> mới có trong ô "Loại voucher" khi tạo mã. Không có chức năng xóa. Mọi thay đổi được ghi nhật ký.</p>
+        <h2><?= e(atr('Loại voucher')) ?></h2>
+        <p class="field-hint"><?= e(atr('MKT thêm loại mới ở form bên dưới (trạng thái')) ?> <strong><?= e(atr('Chờ IT')) ?></strong><?= e(atr('). IT viết cách tính trong code rồi bấm')) ?> <strong><?= e(atr('Bật')) ?></strong><?= e(atr('; chỉ loại')) ?> <strong><?= e(atr('Hoạt động')) ?></strong> <?= e(atr('mới có trong ô "Loại voucher" khi tạo mã. Không có chức năng xóa. Mọi thay đổi được ghi nhật ký.')) ?></p>
         <?php if (!voucher_type_table_ready()): ?>
-            <div class="alert danger" role="alert">Chưa có bảng loại voucher. Xem log lỗi PHP dòng <code>voucher_schema</code>.</div>
+            <div class="alert danger" role="alert"><?= e(atr('Chưa có bảng loại voucher. Xem log lỗi PHP dòng')) ?> <code>voucher_schema</code>.</div>
         <?php else: ?>
             <div class="table-wrap">
                 <table>
                     <thead>
                         <tr>
-                            <th>Tên loại</th>
-                            <th>Mã loại</th>
-                            <th>Nhóm</th>
-                            <th>Trạng thái</th>
-                            <th>Mã đang dùng</th>
-                            <th>Sửa bởi</th>
+                            <th><?= e(atr('Tên loại')) ?></th>
+                            <th><?= e(atr('Mã loại')) ?></th>
+                            <th><?= e(atr('Nhóm')) ?></th>
+                            <th><?= e(atr('Trạng thái')) ?></th>
+                            <th><?= e(atr('Mã đang dùng')) ?></th>
+                            <th><?= e(atr('Sửa bởi')) ?></th>
                             <th></th>
                         </tr>
                     </thead>
@@ -810,10 +820,10 @@ admin_header('Mã giảm giá');
                                 <td><?= e($meta['group_label']) ?></td>
                                 <td>
                                     <?php if ($meta['status'] === 'active'): ?>
-                                        <span class="v-status-active">Hoạt động</span>
+                                        <span class="v-status-active"><?= e(atr('Hoạt động')) ?></span>
                                     <?php else: ?>
-                                        <span class="v-not-ready">Chờ IT</span>
-                                        <?php if ($meta['has_logic']): ?><br><small class="field-hint">Code đã có, bấm Bật</small><?php endif; ?>
+                                        <span class="v-not-ready"><?= e(atr('Chờ IT')) ?></span>
+                                        <?php if ($meta['has_logic']): ?><br><small class="field-hint"><?= e(atr('Code đã có, bấm Bật')) ?></small><?php endif; ?>
                                     <?php endif; ?>
                                 </td>
                                 <td><?= (int)$meta['used_count'] ?></td>
@@ -823,7 +833,7 @@ admin_header('Mã giảm giá');
                                 </td>
                                 <td>
                                     <div class="v-row-actions">
-                                        <button type="button" class="btn" data-v-typedef-edit='<?= e(json_encode(['key' => $key, 'label_vi' => $meta['label_vi'], 'label_en' => $meta['label_en'], 'label_zh' => $meta['label_zh'], 'group' => $meta['group_key'], 'description' => $meta['description']], JSON_UNESCAPED_UNICODE)) ?>'>Sửa</button>
+                                        <button type="button" class="btn" data-v-typedef-edit='<?= e(json_encode(['key' => $key, 'label_vi' => $meta['label_vi'], 'label_en' => $meta['label_en'], 'label_zh' => $meta['label_zh'], 'group' => $meta['group_key'], 'description' => $meta['description']], JSON_UNESCAPED_UNICODE)) ?>'><?= e(atr('Sửa')) ?></button>
                                         <form method="post">
                                             <?= csrf_field() ?>
                                             <input type="hidden" name="action" value="typedef_status">
@@ -831,11 +841,11 @@ admin_header('Mã giảm giá');
                                             <?php if ($meta['status'] === 'active'): ?>
                                                 <input type="hidden" name="status" value="pending">
                                                 <button class="btn" type="submit"
-                                                    <?= (int)$meta['used_count'] > 0 ? 'disabled title="Đang có mã dùng loại này, không chuyển về Chờ IT được."' : 'title="Chuyển về Chờ IT"' ?>>Tắt</button>
+                                                    <?= (int)$meta['used_count'] > 0 ? 'disabled title="' . e(atr('Đang có mã dùng loại này, không chuyển về Chờ IT được.')) . '"' : 'title="' . e(atr('Chuyển về Chờ IT')) . '"' ?>><?= e(atr('Tắt')) ?></button>
                                             <?php else: ?>
                                                 <input type="hidden" name="status" value="active">
                                                 <button class="btn primary" type="submit"
-                                                    <?= $meta['has_logic'] ? 'title="Bật loại này"' : 'disabled title="Code chưa có cách tính cho loại này."' ?>>Bật</button>
+                                                    <?= $meta['has_logic'] ? 'title="' . e(atr('Bật loại này')) . '"' : 'disabled title="' . e(atr('Code chưa có cách tính cho loại này.')) . '"' ?>><?= e(atr('Bật')) ?></button>
                                             <?php endif; ?>
                                         </form>
                                     </div>
@@ -850,37 +860,37 @@ admin_header('Mã giảm giá');
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="typedef_save">
                 <input type="hidden" name="typedef_original" id="v-typedef-original" value="<?= e((string)($typedefOld['typedef_original'] ?? '')) ?>">
-                <h3 id="v-typedef-title">Thêm loại voucher</h3>
+                <h3 id="v-typedef-title"><?= e(atr('Thêm loại voucher')) ?></h3>
                 <div class="v-field-grid">
-                    <label class="v-f" data-v-typedef-new><span class="v-label-text">Mã loại<?= $req ?></span>
+                    <label class="v-f" data-v-typedef-new><span class="v-label-text"><?= e(atr('Mã loại')) ?><?= $req ?></span>
                         <input name="typedef_key" id="v-typedef-key" maxlength="32" pattern="[a-z][a-z0-9_]{1,31}" value="<?= e((string)($typedefOld['typedef_key'] ?? '')) ?>" placeholder="VD: birthday_drink" autocomplete="off">
                     </label>
                     <p class="v-field-source-fixed" id="v-typedef-key-fixed" hidden></p>
-                    <label class="v-f"><span class="v-label-text">Tên loại (Tiếng Việt)<?= $req ?></span>
-                        <input name="typedef_label_vi" id="v-typedef-label-vi" maxlength="120" required value="<?= e((string)($typedefOld['typedef_label_vi'] ?? '')) ?>" placeholder="VD: Tặng nước sinh nhật">
+                    <label class="v-f"><span class="v-label-text"><?= e(atr('Tên loại (Tiếng Việt)')) ?><?= $req ?></span>
+                        <input name="typedef_label_vi" id="v-typedef-label-vi" maxlength="120" required value="<?= e((string)($typedefOld['typedef_label_vi'] ?? '')) ?>" placeholder="<?= e(atr('VD: Tặng nước sinh nhật')) ?>">
                     </label>
-                    <label class="v-f">Tên loại (English)
-                        <input name="typedef_label_en" id="v-typedef-label-en" maxlength="120" value="<?= e((string)($typedefOld['typedef_label_en'] ?? '')) ?>" placeholder="Để trống thì hiện tiếng Việt">
+                    <label class="v-f"><?= e(atr('Tên loại (English)')) ?>
+                        <input name="typedef_label_en" id="v-typedef-label-en" maxlength="120" value="<?= e((string)($typedefOld['typedef_label_en'] ?? '')) ?>" placeholder="<?= e(atr('Để trống thì hiện tiếng Việt')) ?>">
                     </label>
-                    <label class="v-f">Tên loại (中文)
-                        <input name="typedef_label_zh" id="v-typedef-label-zh" maxlength="120" value="<?= e((string)($typedefOld['typedef_label_zh'] ?? '')) ?>" placeholder="Để trống thì hiện tiếng Việt">
+                    <label class="v-f"><?= e(atr('Tên loại (中文)')) ?>
+                        <input name="typedef_label_zh" id="v-typedef-label-zh" maxlength="120" value="<?= e((string)($typedefOld['typedef_label_zh'] ?? '')) ?>" placeholder="<?= e(atr('Để trống thì hiện tiếng Việt')) ?>">
                     </label>
-                    <label class="v-f"><span class="v-label-text">Nhóm<?= $req ?></span>
+                    <label class="v-f"><span class="v-label-text"><?= e(atr('Nhóm')) ?><?= $req ?></span>
                         <select name="typedef_group" id="v-typedef-group" required>
                             <?php foreach (voucher_type_groups() as $groupKey => $groupNames): ?>
                                 <option value="<?= e($groupKey) ?>"<?= (string)($typedefOld['typedef_group'] ?? '') === $groupKey ? ' selected' : '' ?>><?= e(voucher_type_group_label($groupKey)) ?></option>
                             <?php endforeach; ?>
                         </select>
                     </label>
-                    <label class="v-f v-field-wide">Mô tả
+                    <label class="v-f v-field-wide"><?= e(atr('Mô tả')) ?>
                         <input name="typedef_description" id="v-typedef-description" maxlength="255" value="<?= e((string)($typedefOld['typedef_description'] ?? '')) ?>">
                     </label>
                 </div>
                 <div class="v-row-actions">
-                    <button class="btn primary" type="submit" id="v-typedef-submit">Thêm loại voucher</button>
-                    <button class="btn" type="button" id="v-typedef-cancel" hidden>Hủy sửa</button>
+                    <button class="btn primary" type="submit" id="v-typedef-submit"><?= e(atr('Thêm loại voucher')) ?></button>
+                    <button class="btn" type="button" id="v-typedef-cancel" hidden><?= e(atr('Hủy sửa')) ?></button>
                 </div>
-                <small class="field-hint">Mã loại không đổi được sau khi tạo. Loại mới chưa có cách tính tiền cho tới khi lập trình viên viết logic cho mã loại đó.</small>
+                <small class="field-hint"><?= e(atr('Mã loại không đổi được sau khi tạo. Loại mới chưa có cách tính tiền cho tới khi lập trình viên viết logic cho mã loại đó.')) ?></small>
             </form>
         <?php endif; ?>
     </section>
@@ -891,21 +901,21 @@ admin_header('Mã giảm giá');
     <div class="v-tabpanel" id="v-tab-fields" role="tabpanel" aria-labelledby="v-tabbtn-fields"<?= $activeTab === 'fields' ? '' : ' hidden' ?>>
     <?php /* Danh mục điều kiện nhận mã (bảng voucher_grant_fields): sửa tên + đơn vị, đổi trạng thái Chờ IT / Hoạt động. Không xóa. */ ?>
     <section class="panel" id="v-fields">
-        <h2>Danh mục điều kiện nhận mã</h2>
-        <p class="field-hint">Các điều kiện hiện trong ô chọn khi tạo mã "Chỉ khách được tặng". Điều kiện mới do IT thêm cùng code (trạng thái <strong>Chờ IT</strong>); viết xong cách tính trong code thì bấm <strong>Bật</strong>. Chỉ điều kiện <strong>Hoạt động</strong> mới chọn được. Không có chức năng xóa.</p>
+        <h2><?= e(atr('Danh mục điều kiện nhận mã')) ?></h2>
+        <p class="field-hint"><?= e(atr('Các điều kiện hiện trong ô chọn khi tạo mã "Chỉ khách được tặng". Điều kiện mới do IT thêm cùng code (trạng thái')) ?> <strong><?= e(atr('Chờ IT')) ?></strong><?= e(atr('); viết xong cách tính trong code thì bấm')) ?> <strong><?= e(atr('Bật')) ?></strong><?= e(atr('. Chỉ điều kiện')) ?> <strong><?= e(atr('Hoạt động')) ?></strong> <?= e(atr('mới chọn được. Không có chức năng xóa.')) ?></p>
         <?php if (!$grantReady): ?>
-            <div class="alert danger" role="alert">Chưa có bảng điều kiện. Xem log lỗi PHP dòng <code>voucher_schema</code>.</div>
+            <div class="alert danger" role="alert"><?= e(atr('Chưa có bảng điều kiện. Xem log lỗi PHP dòng')) ?> <code>voucher_schema</code>.</div>
         <?php else: ?>
             <div class="table-wrap">
                 <table>
                     <thead>
                         <tr>
-                            <th>Mã điều kiện</th>
-                            <th>Tên điều kiện</th>
-                            <th>Kiểu ô nhập</th>
-                            <th>Mã đang dùng</th>
-                            <th>Trạng thái</th>
-                            <th>Sửa bởi</th>
+                            <th><?= e(atr('Mã điều kiện')) ?></th>
+                            <th><?= e(atr('Tên điều kiện')) ?></th>
+                            <th><?= e(atr('Kiểu ô nhập')) ?></th>
+                            <th><?= e(atr('Mã đang dùng')) ?></th>
+                            <th><?= e(atr('Trạng thái')) ?></th>
+                            <th><?= e(atr('Sửa bởi')) ?></th>
                             <th></th>
                         </tr>
                     </thead>
@@ -916,16 +926,16 @@ admin_header('Mã giảm giá');
                             <tr class="<?= $field['has_logic'] ? '' : 'v-field-off' ?>">
                                 <td><code><?= e($key) ?></code></td>
                                 <td>
-                                    <strong><?= e($field['label_vi']) ?></strong><?= $unitText !== '' ? ' <small class="field-hint">(' . e($unitText) . ')</small>' : '' ?>
+                                    <strong><?= e(voucher_grant_label($field)) ?></strong><?= $unitText !== '' ? ' <small class="field-hint">(' . e($unitText) . ')</small>' : '' ?>
                                 </td>
                                 <td><?= e($kindLabels[$field['kind']] ?? $field['kind']) ?></td>
                                 <td><?= (int)$field['used_count'] ?></td>
                                 <td>
                                     <?php if ($field['status'] === 'active'): ?>
-                                        <span class="v-status-active">Hoạt động</span>
+                                        <span class="v-status-active"><?= e(atr('Hoạt động')) ?></span>
                                     <?php else: ?>
-                                        <span class="v-not-ready">Chờ IT</span>
-                                        <?php if ($field['has_logic']): ?><br><small class="field-hint">Code đã có, bấm Bật</small><?php endif; ?>
+                                        <span class="v-not-ready"><?= e(atr('Chờ IT')) ?></span>
+                                        <?php if ($field['has_logic']): ?><br><small class="field-hint"><?= e(atr('Code đã có, bấm Bật')) ?></small><?php endif; ?>
                                     <?php endif; ?>
                                 </td>
                                 <td>
@@ -934,7 +944,7 @@ admin_header('Mã giảm giá');
                                 </td>
                                 <td>
                                     <div class="v-row-actions">
-                                        <button type="button" class="btn" data-v-field-edit='<?= e(json_encode(['key' => $key, 'label_vi' => $field['label_vi'], 'label_en' => (string)$field['label_en'], 'label_zh' => (string)$field['label_zh'], 'unit' => $field['unit']], JSON_UNESCAPED_UNICODE)) ?>'>Sửa</button>
+                                        <button type="button" class="btn" data-v-field-edit='<?= e(json_encode(['key' => $key, 'label_vi' => $field['label_vi'], 'label_en' => (string)$field['label_en'], 'label_zh' => (string)$field['label_zh'], 'unit' => $field['unit']], JSON_UNESCAPED_UNICODE)) ?>'><?= e(atr('Sửa')) ?></button>
                                         <form method="post">
                                             <?= csrf_field() ?>
                                             <input type="hidden" name="action" value="field_status">
@@ -942,11 +952,11 @@ admin_header('Mã giảm giá');
                                             <?php if ($field['status'] === 'active'): ?>
                                                 <input type="hidden" name="status" value="pending">
                                                 <button class="btn" type="submit"
-                                                    <?= (int)$field['used_count'] > 0 ? 'disabled title="Đang được mã dùng, không chuyển về Chờ IT được."' : 'title="Chuyển về Chờ IT"' ?>>Tắt</button>
+                                                    <?= (int)$field['used_count'] > 0 ? 'disabled title="' . e(atr('Đang được mã dùng, không chuyển về Chờ IT được.')) . '"' : 'title="' . e(atr('Chuyển về Chờ IT')) . '"' ?>><?= e(atr('Tắt')) ?></button>
                                             <?php else: ?>
                                                 <input type="hidden" name="status" value="active">
                                                 <button class="btn primary" type="submit"
-                                                    <?= $field['has_logic'] ? 'title="Bật điều kiện này"' : 'disabled title="Code chưa có cách tính cho điều kiện này."' ?>>Bật</button>
+                                                    <?= $field['has_logic'] ? 'title="' . e(atr('Bật điều kiện này')) . '"' : 'disabled title="' . e(atr('Code chưa có cách tính cho điều kiện này.')) . '"' ?>><?= e(atr('Bật')) ?></button>
                                             <?php endif; ?>
                                         </form>
                                     </div>
@@ -962,31 +972,31 @@ admin_header('Mã giảm giá');
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="field_save">
                 <input type="hidden" name="grant_field_key" id="v-field-key" value="<?= e((string)($fieldOld['grant_field_key'] ?? '')) ?>">
-                <h3 id="v-field-form-title">Sửa điều kiện</h3>
+                <h3 id="v-field-form-title"><?= e(atr('Sửa điều kiện')) ?></h3>
                 <div class="v-field-grid">
                     <p class="v-field-source-fixed" id="v-field-key-fixed"></p>
-                    <label class="v-f"><span class="v-label-text">Tên tiếng Việt<?= $req ?></span>
+                    <label class="v-f"><span class="v-label-text"><?= e(atr('Tên tiếng Việt')) ?><?= $req ?></span>
                         <input name="label_vi" id="v-field-label-vi" maxlength="120" required value="<?= e((string)($fieldOld['label_vi'] ?? '')) ?>">
                     </label>
-                    <label class="v-f">Tên tiếng Anh
-                        <input name="label_en" id="v-field-label-en" maxlength="120" value="<?= e((string)($fieldOld['label_en'] ?? '')) ?>" placeholder="Trống thì dùng tên tiếng Việt">
+                    <label class="v-f"><?= e(atr('Tên tiếng Anh')) ?>
+                        <input name="label_en" id="v-field-label-en" maxlength="120" value="<?= e((string)($fieldOld['label_en'] ?? '')) ?>" placeholder="<?= e(atr('Trống thì dùng tên tiếng Việt')) ?>">
                     </label>
-                    <label class="v-f">Tên tiếng Trung
-                        <input name="label_zh" id="v-field-label-zh" maxlength="120" value="<?= e((string)($fieldOld['label_zh'] ?? '')) ?>" placeholder="Trống thì dùng tên tiếng Việt">
+                    <label class="v-f"><?= e(atr('Tên tiếng Trung')) ?>
+                        <input name="label_zh" id="v-field-label-zh" maxlength="120" value="<?= e((string)($fieldOld['label_zh'] ?? '')) ?>" placeholder="<?= e(atr('Trống thì dùng tên tiếng Việt')) ?>">
                     </label>
-                    <label class="v-f">Đơn vị
+                    <label class="v-f"><?= e(atr('Đơn vị')) ?>
                         <select name="unit" id="v-field-unit">
                             <?php foreach (voucher_grant_unit_labels() as $unitKey => $unitText): ?>
-                                <option value="<?= e($unitKey) ?>" <?= ($fieldOld['unit'] ?? '') === $unitKey ? 'selected' : '' ?>><?= e($unitKey === 'none' ? 'Không có' : $unitText) ?></option>
+                                <option value="<?= e($unitKey) ?>" <?= ($fieldOld['unit'] ?? '') === $unitKey ? 'selected' : '' ?>><?= e($unitKey === 'none' ? atr('Không có') : $unitText) ?></option>
                             <?php endforeach; ?>
                         </select>
                     </label>
                 </div>
                 <div class="v-row-actions">
-                    <button class="btn primary" type="submit">Lưu thay đổi</button>
-                    <button class="btn" type="button" id="v-field-cancel">Hủy</button>
+                    <button class="btn primary" type="submit"><?= e(atr('Lưu thay đổi')) ?></button>
+                    <button class="btn" type="button" id="v-field-cancel"><?= e(atr('Hủy')) ?></button>
                 </div>
-                <small class="field-hint">Mã điều kiện và kiểu ô nhập không đổi được ở đây để các mã đang dùng không bị đổi nghĩa. Thêm điều kiện mới: lập trình viên viết cách tính trong <code>voucher_grant_logic()</code> rồi thêm dòng vào bảng <code>voucher_grant_fields</code> (trạng thái Chờ IT), sau đó bấm Bật.</small>
+                <small class="field-hint"><?= e(atr('Mã điều kiện và kiểu ô nhập không đổi được ở đây để các mã đang dùng không bị đổi nghĩa. Thêm điều kiện mới: lập trình viên viết cách tính trong')) ?> <code>voucher_grant_logic()</code> <?= e(atr('rồi thêm dòng vào bảng')) ?> <code>voucher_grant_fields</code> <?= e(atr('(trạng thái Chờ IT), sau đó bấm Bật.')) ?></small>
             </form>
         <?php endif; ?>
     </section>
@@ -1007,12 +1017,14 @@ admin_header('Mã giảm giá');
     .v-ac-list li { padding: 6px 10px; cursor: pointer; }
     .v-ac-list li:hover, .v-ac-list li.is-active { background: #eef2ff; }
     .v-ac-list li.is-empty { color: #888; cursor: default; }
+    .v-ac-list li.is-selected { background: #fdecec; font-weight: 600; }
+    .v-ac-list li.is-selected::after { content: "✓"; float: right; color: #c62832; }
 
     /* Form tạo mã dạng thẻ */
     .v-form { display: grid; gap: 16px; }
     .v-card { background: #fff; border: 1px solid #e3e6ee; border-radius: 12px; padding: 16px; display: grid; gap: 14px; align-content: start; min-width: 0; }
     .v-card-title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; color: #24272c; }
-    .v-card-title .v-svg, .v-modal-icon, .v-status-icon { color: #c62832; }
+    .v-card-title .v-svg, .v-modal-icon { color: #c62832; }
     .v-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
     .v-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; align-items: start; }
     .v-divider { border: 0; border-top: 1px solid #eceef2; margin: 4px 0; }
@@ -1128,17 +1140,23 @@ admin_header('Mã giảm giá');
     .v-note { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: #6b7288; font-size: 13px; }
     .v-note .v-svg { flex: none; margin-top: 2px; }
 
-    /* Trạng thái ban đầu */
-    .v-status { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: #f7f8fa; border-radius: 12px; }
-    .v-status-text { flex: 1; display: grid; gap: 2px; min-width: 0; }
-    .v-status-text span { color: #6b7288; font-size: 13px; }
-    .v-status-select { width: 170px; flex: none; }
+    /* Mã voucher + công tắc "Kích hoạt ngay" cùng một hàng; công tắc cao bằng ô nhập */
+    .v-code-line { display: flex; align-items: flex-end; gap: 16px; }
+    .v-code-line > .v-f { flex: 1; }
+    .v-activate { display: flex; flex: none; align-items: center; gap: 8px; min-height: 46px; font-weight: 600; font-size: 14px; }
+    /* Ô chọn loại + ô "Số lượng món (X)" cùng một hàng */
+    .v-type-row { display: flex; align-items: flex-end; gap: 12px; }
+    .v-type-row > div.v-f { flex: 1; }
+    .v-type-row > label.v-f { flex: none; width: 160px; }
+    .v-descriptions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .v-f textarea { width: 100%; box-sizing: border-box; margin: 0; border-radius: 10px; resize: vertical; }
 
     @media (max-width: 760px) {
         .v-cols { grid-template-columns: minmax(0, 1fr); }
         .v-modal .v-form { padding: 16px 16px 0; }
-        .v-status { flex-wrap: wrap; }
-        .v-status-select { width: 100%; }
+        .v-code-line { flex-wrap: wrap; }
+        .v-code-line > .v-f { flex-basis: 100%; }
+        .v-descriptions { grid-template-columns: minmax(0, 1fr); }
     }
     .v-f { display: flex; flex-direction: column; gap: 8px; min-width: 0; color: #5b6277; font-weight: 600; font-size: 14px; }
     .v-label { color: #5b6277; font-weight: 600; font-size: 14px; }
@@ -1262,6 +1280,7 @@ admin_header('Mã giảm giá');
         .v-r-head { flex-wrap: wrap; }
     }
 </style>
+<?= atr_script() ?>
 <script>
     // Ô chọn nhiều có gợi ý (autocomplete): gõ để tìm, bấm để thêm, hiện thành thẻ, bấm × để bỏ.
     // Giữ nguyên thẻ <select multiple> ở dưới (ẩn đi) để form vẫn gửi dữ liệu như cũ.
@@ -1276,7 +1295,7 @@ admin_header('Mã giảm giá');
         chips.className = 'v-ac-chips';
         var input = document.createElement('input');
         input.type = 'text';
-        input.placeholder = select.dataset.placeholder || 'Gõ để tìm...';
+        input.placeholder = select.dataset.placeholder || tr('Gõ để tìm...');
         input.autocomplete = 'off';
         var list = document.createElement('ul');
         list.className = 'v-ac-list';
@@ -1292,23 +1311,9 @@ admin_header('Mã giảm giá');
         select.parentNode.insertBefore(box, select.nextSibling);
 
         var active = -1;
-        // Giới hạn số mục được chọn: select.dataset.acMax = '1' thì chọn mục mới sẽ thay mục cũ.
-        function maxSelected() {
-            var max = parseInt(select.dataset.acMax || '0', 10);
-            return max > 0 ? max : 0;
-        }
         function selectedOptions() {
             return Array.prototype.filter.call(select.options, function (option) { return option.selected; });
         }
-        // Gọi lại khi giới hạn đổi: bỏ bớt mục thừa, giữ các mục chọn đầu tiên.
-        select._acRefresh = function () {
-            var max = maxSelected();
-            if (max > 0) {
-                selectedOptions().slice(max).forEach(function (option) { option.selected = false; });
-            }
-            renderChips();
-            renderList();
-        };
         function plain(text) {
             return text.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd').toLowerCase();
         }
@@ -1321,7 +1326,7 @@ admin_header('Mã giảm giá');
                 chip.appendChild(document.createTextNode(option.text));
                 var remove = document.createElement('button');
                 remove.type = 'button';
-                remove.setAttribute('aria-label', 'Bỏ ' + option.text);
+                remove.setAttribute('aria-label', tr('Bỏ %s', option.text));
                 remove.textContent = '×';
                 remove.addEventListener('click', function () { option.selected = false; renderChips(); renderList(); });
                 chip.appendChild(remove);
@@ -1333,38 +1338,35 @@ admin_header('Mã giảm giá');
         function matches() {
             var query = plain(input.value.trim());
             return Array.prototype.filter.call(select.options, function (option) {
-                return !option.selected && (query === '' || plain(option.text).indexOf(query) !== -1);
-            }).slice(0, 30);
+                return query === '' || plain(option.text).indexOf(query) !== -1;
+            });
         }
         function renderList() {
             var found = matches();
+            var scrollTop = list.scrollTop;
             list.innerHTML = '';
-            active = found.length ? 0 : -1;
+            active = found.length ? Math.min(Math.max(active, 0), found.length - 1) : -1;
             if (!found.length) {
                 var empty = document.createElement('li');
                 empty.className = 'is-empty';
-                empty.textContent = 'Không có kết quả';
+                empty.textContent = tr('Không có kết quả');
                 list.appendChild(empty);
             }
             found.forEach(function (option, index) {
                 var item = document.createElement('li');
                 item.textContent = option.text;
-                if (index === active) item.className = 'is-active';
+                if (index === active) item.classList.add('is-active');
+                if (option.selected) item.classList.add('is-selected');
+                item.setAttribute('aria-selected', option.selected ? 'true' : 'false');
                 item.addEventListener('mousedown', function (event) { event.preventDefault(); pick(option); });
                 list.appendChild(item);
             });
             list.dataset.count = String(found.length);
             list._options = found;
+            list.scrollTop = scrollTop;
         }
         function pick(option) {
-            var max = maxSelected();
-            if (max > 0) {
-                var current = selectedOptions();
-                // Đủ số lượng cho phép thì bỏ mục cũ nhất để nhường chỗ (với max = 1 là thay thế).
-                while (current.length >= max) { current.shift().selected = false; }
-            }
-            option.selected = true;
-            input.value = '';
+            option.selected = !option.selected;
             renderChips();
             renderList();
             input.focus();
@@ -1405,7 +1407,7 @@ admin_header('Mã giảm giá');
         var blocks = document.querySelectorAll('[data-types]');
         function refresh() {
             var type = select.value;
-            valueLabel.textContent = select.options[select.selectedIndex].getAttribute('data-value-label') || 'Giá trị';
+            valueLabel.textContent = select.options[select.selectedIndex].getAttribute('data-value-label') || tr('Giá trị');
             blocks.forEach(function (block) {
                 var show = block.getAttribute('data-types').split(' ').indexOf(type) !== -1;
                 block.style.display = show ? '' : 'none';
@@ -1448,8 +1450,14 @@ admin_header('Mã giảm giá');
         var quota = document.getElementById('v-quota');
         var quotaMode = document.getElementById('v-quota-mode');
         var quotaBox = document.getElementById('v-quota-box');
+        var quotaAudience = document.getElementById('v-audience');
         function applyQuota() {
-            var limited = quotaMode.value === 'limited';
+            var assigned = quotaAudience && quotaAudience.value === 'assigned';
+            if (assigned) {
+                quotaMode.value = 'unlimited';
+            }
+            quotaMode.disabled = assigned;
+            var limited = !assigned && quotaMode.value === 'limited';
             quotaBox.hidden = !limited;
             quota.disabled = !limited;
             quota.required = limited;
@@ -1464,6 +1472,9 @@ admin_header('Mã giảm giá');
                 quota.focus();
             }
         });
+        if (quotaAudience) {
+            quotaAudience.addEventListener('change', applyQuota);
+        }
         applyQuota();
 
         // 4. Đơn tối thiểu: chọn mức có sẵn hoặc "Tùy chọn...".
@@ -1524,12 +1535,6 @@ admin_header('Mã giảm giá');
         var audience = document.getElementById('v-audience');
         var perUser = document.getElementById('v-per-user');
         var savedPerUser = perUser.value || '1';
-        var statusSelect = document.getElementById('v-status');
-        var statusHint = document.getElementById('v-status-hint');
-        var statusTexts = {
-            draft: 'Voucher chưa thể sử dụng khi ở trạng thái nháp.',
-            running: 'Voucher dùng được ngay khi đến giờ bắt đầu.'
-        };
         function render() {
             var everyone = audience.value === 'all';
             if (everyone && !perUser.disabled) {
@@ -1539,9 +1544,7 @@ admin_header('Mã giảm giá');
             } else if (!everyone && perUser.disabled) {
                 perUser.disabled = false;
                 perUser.value = savedPerUser;
-            }
-            statusHint.textContent = statusTexts[statusSelect.value] || '';
-        }
+            }        }
         form.addEventListener('input', render);
 
         // 7. Hộp thoại: nút "+ Tạo mã giảm giá" mở, × / Hủy đóng. Lưu lỗi thì trang tải lại và tự mở kèm dữ liệu cũ.
@@ -1575,14 +1578,14 @@ admin_header('Mã giảm giá');
     // Nút xóa mã: hỏi lại trước khi xóa (xóa hẳn, không hoàn tác được).
     document.querySelectorAll('form[data-v-delete]').forEach(function (form) {
         form.addEventListener('submit', function (event) {
-            var message = 'Xóa hẳn mã ' + form.getAttribute('data-v-delete') + '? Không hoàn tác được.';
+            var message = tr('Xóa hẳn mã %s? Không hoàn tác được.', form.getAttribute('data-v-delete'));
             var assigned = parseInt(form.getAttribute('data-v-assigned') || '0', 10);
             var orders = parseInt(form.getAttribute('data-v-orders') || '0', 10);
             if (assigned > 0) {
-                message += '\n⚠ ' + assigned + ' khách đang có mã này trong ví mà CHƯA dùng, họ sẽ mất mã.';
+                message += '\n⚠ ' + tr('%s khách đang có mã này trong ví mà CHƯA dùng, họ sẽ mất mã.', assigned);
             }
             if (orders > 0) {
-                message += '\nMã đã dùng ở ' + orders + ' lượt (đơn / quà). Lịch sử các đơn đó vẫn được giữ nguyên.';
+                message += '\n' + tr('Mã đã dùng ở %s lượt (đơn / quà). Lịch sử các đơn đó vẫn được giữ nguyên.', orders);
             }
             if (!window.confirm(message)) {
                 event.preventDefault();
@@ -1622,7 +1625,7 @@ admin_header('Mã giảm giá');
             if (kind === 'month' || (kind === 'date' && op === 'month_eq')) {
                 field = document.createElement('select');
                 for (var month = 1; month <= 12; month++) {
-                    field.add(new Option('Tháng ' + month, String(month)));
+                    field.add(new Option(tr('Tháng %s', month), String(month)));
                 }
                 field.value = value || String(new Date().getMonth() + 1);
                 unit = '';
@@ -1633,15 +1636,15 @@ admin_header('Mã giảm giá');
                 field.step = '1';
                 field.required = true;
                 field.value = value || '';
-                if (kind === 'date') unit = 'ngày';
+                if (kind === 'date') unit = tr('ngày');
             } else if (kind === 'bool') {
                 field = document.createElement('select');
-                field.add(new Option('Đúng', '1'));
-                field.add(new Option('Không đúng', '0'));
+                field.add(new Option(tr('Đúng'), '1'));
+                field.add(new Option(tr('Không đúng'), '0'));
                 field.value = value === '0' ? '0' : '1';
             } else if (kind === 'list') {
                 field = document.createElement('textarea');
-                field.placeholder = 'Mỗi dòng một giá trị (hoặc cách nhau bằng dấu phẩy)';
+                field.placeholder = tr('Mỗi dòng một giá trị (hoặc cách nhau bằng dấu phẩy)');
                 field.required = true;
                 field.value = value || '';
             } else if (kind === 'text' && meta.choices && meta.choices.length && op === 'eq') {
@@ -1657,7 +1660,7 @@ admin_header('Mã giảm giá');
                 field.value = value || '';
             }
             field.setAttribute('data-g', 'input');
-            field.setAttribute('aria-label', 'Giá trị');
+            field.setAttribute('aria-label', tr('Giá trị'));
             wrap.appendChild(field);
             if (unit) {
                 var em = document.createElement('em');
@@ -1721,27 +1724,33 @@ admin_header('Mã giảm giá');
         function refreshCount() {
             if (box.hidden) return;
             clearTimeout(timer);
+            if (rows().length === 0) {
+                requestId++;
+                countEl.classList.remove('is-error');
+                countEl.textContent = tr('Mã không phát cho tài khoản nào.');
+                return;
+            }
             timer = setTimeout(function () {
                 var data = new FormData(form);
                 data.set('action', 'grant_preview');
                 var mine = ++requestId;
                 countEl.classList.remove('is-error');
-                countEl.textContent = 'Đang đếm tài khoản khớp…';
+                countEl.textContent = tr('Đang đếm tài khoản khớp…');
                 fetch(previewUrl, { method: 'POST', body: data, credentials: 'same-origin' })
                     .then(function (response) { return response.json(); })
                     .then(function (result) {
                         if (mine !== requestId) return;
                         if (result.count === null) {
                             countEl.classList.add('is-error');
-                            countEl.textContent = result.error || 'Điều kiện chưa hợp lệ.';
+                            countEl.textContent = result.error || tr('Điều kiện chưa hợp lệ.');
                             return;
                         }
-                        countEl.textContent = '👥 Hiện có ' + result.count.toLocaleString('vi-VN') + ' tài khoản khớp';
+                        countEl.textContent = '👥 ' + tr('Hiện có %s tài khoản khớp', result.count.toLocaleString('vi-VN'));
                     })
                     .catch(function () {
                         if (mine !== requestId) return;
                         countEl.classList.add('is-error');
-                        countEl.textContent = 'Không đếm được, thử lại sau.';
+                        countEl.textContent = tr('Không đếm được, thử lại sau.');
                     });
             }, 300);
         }
@@ -1767,9 +1776,9 @@ admin_header('Mã giảm giá');
         document.getElementById('v-start').addEventListener('change', refreshCount);
 
         if (Object.keys(ui.fields).length === 0) {
-            // Danh mục trống / đã ẩn hết: không thêm được dòng điều kiện (phát cho mọi tài khoản).
+            // Danh mục trống / đã ẩn hết: không thêm được dòng điều kiện (không phát cho tài khoản nào).
             addButton.disabled = true;
-            addButton.title = 'Chưa có điều kiện nào đang hiện trong Danh mục điều kiện nhận mã.';
+            addButton.title = tr('Chưa có điều kiện nào đang hiện trong Danh mục điều kiện nhận mã.');
         } else {
             ui.old.forEach(function (data) {
                 if (ui.fields[data.field]) addRow(data);
@@ -1832,14 +1841,14 @@ admin_header('Mã giảm giá');
         function setMode(data) {
             var editing = !!data;
             original.value = editing ? data.key : '';
-            document.getElementById('v-typedef-title').textContent = editing ? 'Sửa loại voucher' : 'Thêm loại voucher';
-            document.getElementById('v-typedef-submit').textContent = editing ? 'Lưu thay đổi' : 'Thêm loại voucher';
+            document.getElementById('v-typedef-title').textContent = editing ? tr('Sửa loại voucher') : tr('Thêm loại voucher');
+            document.getElementById('v-typedef-submit').textContent = editing ? tr('Lưu thay đổi') : tr('Thêm loại voucher');
             cancel.hidden = !editing;
             keyBlock.hidden = editing;
             keyInput.disabled = editing;
             keyInput.required = !editing;
             keyFixed.hidden = !editing;
-            keyFixed.textContent = editing ? 'Mã loại: ' + data.key : '';
+            keyFixed.textContent = editing ? tr('Mã loại: %s', data.key) : '';
             if (editing) {
                 document.getElementById('v-typedef-label-vi').value = data.label_vi;
                 document.getElementById('v-typedef-label-en').value = data.label_en;
@@ -1896,7 +1905,7 @@ admin_header('Mã giảm giá');
         function openEdit(data, keepValues) {
             form.hidden = !data;
             keyInput.value = data ? data.key : '';
-            keyFixed.textContent = data ? 'Mã điều kiện: ' + data.key : '';
+            keyFixed.textContent = data ? tr('Mã điều kiện: %s', data.key) : '';
             if (data && !keepValues) {
                 document.getElementById('v-field-label-vi').value = data.label_vi;
                 document.getElementById('v-field-label-en').value = data.label_en;
@@ -1955,11 +1964,10 @@ admin_header('Mã giảm giá');
             var modeSelect = row.querySelector('select[name$="[mode]"]');
             var mode = modeSelect ? modeSelect.value : 'fixed';
             var isGift = kind === 'gift_drink' || kind === 'gift_topping';
-            var noun = kind === 'gift_topping' ? 'topping' : 'món';
 
             part(row, 'icon').textContent = meta.icon || '🎁';
             var subtitle = meta.title || '';
-            if (isGift) subtitle = (kind === 'gift_topping' ? 'Tặng topping' : 'Tặng món') + (mode === 'fixed' ? ' cố định' : ' - khách chọn');
+            if (isGift) subtitle = (kind === 'gift_topping' ? tr('Tặng topping') : tr('Tặng món')) + (mode === 'fixed' ? ' ' + tr('cố định') : ' - ' + tr('khách chọn'));
             part(row, 'subtitle').textContent = subtitle;
             part(row, 'unit').textContent = meta.unit || '';
             part(row, 'badge').hidden = !!meta.ready;
@@ -1969,16 +1977,11 @@ admin_header('Mã giảm giá');
             note.style.display = meta.note ? '' : 'none';
 
             var qty = quantity(row);
-            var help = part(row, 'mode-help');
-            if (help) help.textContent = mode === 'fixed' ? 'Tặng đúng ' + qty + ' ' + noun + ' đã chọn.' : 'Khách chọn ' + qty + ' ' + noun + ' trong danh sách bên dưới.';
-
             row.querySelectorAll('select[multiple]').forEach(function (picker) {
                 var hint = picker.closest('.v-r-field').querySelector('[data-role="pick-hint"]');
                 if (!hint) return;
                 var chosen = Array.prototype.filter.call(picker.options, function (option) { return option.selected; }).length;
-                hint.textContent = mode === 'fixed'
-                    ? '· Chọn đúng ' + qty + ' ' + noun + ' (' + chosen + '/' + qty + ')'
-                    : '· Chọn ít nhất ' + qty + ' ' + noun + (chosen ? ' (đã chọn ' + chosen + ')' : '');
+                hint.textContent = '· ' + (mode === 'fixed' ? tr('Chọn đúng %s món (đã chọn %s)', qty, chosen) : tr('Chọn ít nhất %s món (đã chọn %s)', qty, chosen));
             });
         }
 
@@ -1993,25 +1996,19 @@ admin_header('Mã giảm giá');
             updateHead(row);
         }
 
-        // "Cố định": chọn tối đa bằng số lượng tặng. "Khách chọn": danh sách không giới hạn (cần ít nhất bằng số lượng).
+        // Chọn món không bị giới hạn (như hệ mới): số món được kiểm tra khi lưu.
         function applyMode(row) {
-            var modeSelect = row.querySelector('select[name$="[mode]"]');
-            var limit = modeSelect && modeSelect.value === 'fixed' ? String(quantity(row)) : '';
-            row.querySelectorAll('select[multiple]').forEach(function (picker) {
-                picker.dataset.acMax = limit;
-                if (picker._acRefresh) picker._acRefresh();
-            });
             updateHead(row);
         }
 
         function renumber() {
             var all = rows();
             all.forEach(function (row, index) {
-                part(row, 'title').textContent = 'Phần thưởng ' + pad(index + 1);
+                part(row, 'title').textContent = tr('Phần thưởng %s', pad(index + 1));
                 part(row, 'up').disabled = index === 0;
                 part(row, 'down').disabled = index === all.length - 1;
             });
-            countEl.textContent = 'Đã thêm ' + all.length + '/' + MAX;
+            countEl.textContent = tr('Đã thêm %s/%s', all.length, MAX);
             addButton.disabled = all.length >= MAX;
             emptyEl.hidden = all.length > 0;
         }
@@ -2113,10 +2110,10 @@ admin_header('Mã giảm giá');
         function render(result) {
             body.innerHTML = '';
             var total = result.redeemed + result.refunded;
-            sub.textContent = result.code + ' · ' + result.redeemed + ' lượt dùng' + (result.refunded ? ' (' + result.refunded + ' đã hoàn)' : '');
+            sub.textContent = result.code + ' · ' + tr('%s lượt dùng', result.redeemed) + (result.refunded ? ' (' + tr('%s đã hoàn', result.refunded) + ')' : '');
             if (total === 0) {
                 wrap.hidden = true;
-                setState('Chưa có lượt dùng nào.', false);
+                setState(tr('Chưa có lượt dùng nào.'), false);
                 return;
             }
             result.rows.forEach(function (row) {
@@ -2130,17 +2127,17 @@ admin_header('Mã giảm giá');
                 orderCell.appendChild(link);
                 tr.appendChild(orderCell);
                 tr.appendChild(cell(row.customer + (row.phone ? ' · ' + row.phone : '')));
-                tr.appendChild(cell(row.discount > 0 ? row.discount.toLocaleString('vi-VN') + currency : 'Tặng quà'));
+                tr.appendChild(cell(row.discount > 0 ? row.discount.toLocaleString('vi-VN') + currency : tr('Tặng quà')));
                 var statusCell = document.createElement('td');
                 var tag = document.createElement('span');
                 tag.className = 'v-use-tag';
-                tag.textContent = row.status === 'refunded' ? 'Đã hoàn' : 'Đã dùng';
+                tag.textContent = row.status === 'refunded' ? tr('Đã hoàn') : tr('Đã dùng');
                 statusCell.appendChild(tag);
                 tr.appendChild(statusCell);
                 body.appendChild(tr);
             });
             wrap.hidden = false;
-            setState(result.more ? 'Hiển thị ' + result.rows.length + ' lần gần nhất trong ' + total + ' lần.' : '', false);
+            setState(result.more ? tr('Hiển thị %s lần gần nhất trong %s lần.', result.rows.length, total) : '', false);
         }
 
         document.querySelectorAll('[data-v-uses]').forEach(function (button) {
@@ -2149,7 +2146,7 @@ admin_header('Mã giảm giá');
                 sub.textContent = button.getAttribute('data-code');
                 wrap.hidden = true;
                 body.innerHTML = '';
-                setState('Đang tải…', false);
+                setState(tr('Đang tải…'), false);
                 dialog.showModal();
                 var data = new FormData(form);
                 data.set('action', 'uses_list');
@@ -2166,7 +2163,7 @@ admin_header('Mã giảm giá');
                     })
                     .catch(function () {
                         if (mine !== requestId) return;
-                        setState('Không tải được, thử lại sau.', true);
+                        setState(tr('Không tải được, thử lại sau.'), true);
                     });
             });
         });

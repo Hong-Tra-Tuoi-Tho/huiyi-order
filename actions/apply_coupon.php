@@ -21,12 +21,15 @@ try{
         redirect(base_url('cart.php'));
     }
 
+    // Khác với đang lưu nghĩa là khách tự đổi: từ đó không tự chọn lại theo số ly nữa.
+    if($choice['mode']!==promotion_cart_mode())unset($_SESSION['promotion_auto']);
     $_SESSION['promotion_mode']=$choice['mode'];
     if($choice['code']!=='')$_SESSION['coupon_code']=$choice['code'];else unset($_SESSION['coupon_code']);
     if(($_POST['continue_to_checkout']??'')==='1'){
         unset($_SESSION['coupon_message'],$_SESSION['coupon_error']);
         $_SESSION['hcgs_allow_open']=true; // Checkout may open a new Mini Game session only from here.
-        redirect(base_url('checkout.php'));
+        // #spin: trang đặt hàng tự mở popup Mini-game nếu đơn còn lượt chơi chưa dùng.
+        redirect(base_url('checkout.php#spin'));
     }
     $_SESSION['coupon_message']=pt('selection_saved');
 }catch(Throwable $e){
