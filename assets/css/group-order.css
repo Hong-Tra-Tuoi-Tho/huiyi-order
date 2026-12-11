@@ -978,9 +978,20 @@ body:has(.cart-bar) .cart-toast{bottom:max(172px,calc(env(safe-area-inset-bottom
 
 /* Dòng món trong phòng nhóm: một hàng gồm ảnh | tên, tùy chọn, giá | số lượng + xóa. */
 .hyg-page .hyg-person{overflow:visible}
-.hyg-page .hyg-person .hyg-item{display:flex;align-items:center;gap:14px;margin-top:12px;padding:14px 16px;background:#fff;border:1px solid #eceef1;border-radius:14px;box-shadow:0 2px 10px rgba(0,0,0,.04)}
-.hyg-page .hyg-person .hyg-item.is-combo-child{margin-left:24px;box-shadow:none}
-.hyg-page .hyg-person .hyg-item.is-invalid{border-color:#fecdca}
+/* Kiểu gọn giống giỏ cá nhân: ảnh | tên, tùy chọn, giá; số lượng + xóa nằm cùng hàng với giá. */
+.hyg-page .hyg-person .hyg-item{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:start;column-gap:10px;padding:8px 0;border-top:1px solid #f1f2f4}
+.hyg-page .hyg-person .hyg-person-identity+.hyg-item{margin-top:8px}
+.hyg-page .hyg-item .hyg-item-thumb{grid-area:1/1;width:52px;height:52px}
+.hyg-page .hyg-item .hyg-item-info{grid-area:1/2;gap:0}
+.hyg-page .hyg-item .hyg-item-name{font-size:15px;line-height:1.35}
+.hyg-page .hyg-item :is(.hyg-item-opts summary,.hyg-item-info p){font-size:13px;line-height:1.5}
+.hyg-page .hyg-item .hyg-item-price{min-height:32px;font-size:15px;line-height:32px}
+.hyg-page .hyg-item .hyg-item-side{grid-area:1/2;align-self:end;justify-self:end;gap:4px}
+/* Nước thuộc combo không có giá: thụt vào, số lượng đứng ở cột riêng để không đè lên chữ. */
+.hyg-page .hyg-person .hyg-item.is-combo-child{grid-template-columns:40px minmax(0,1fr) auto;margin-left:24px}
+.hyg-page .hyg-item.is-combo-child .hyg-item-thumb{width:40px;height:40px}
+.hyg-page .hyg-item.is-combo-child .hyg-item-side{grid-area:1/3;align-self:start}
+.hyg-page .hyg-person .hyg-item.is-invalid{background:#fef3f2}
 .hyg-item-thumb{flex:0 0 64px;width:64px;height:64px;overflow:hidden;border-radius:10px;background:#f3f4f6}
 .hyg-item-thumb img{display:block;width:100%;height:100%;object-fit:cover}
 .hyg-item-info{flex:1;display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:3px;min-width:0}
@@ -1000,22 +1011,13 @@ body:has(.cart-bar) .cart-toast{bottom:max(172px,calc(env(safe-area-inset-bottom
 .hyg-item-side form{margin:0}
 .hyg-item-qty{color:#6b7280;font-weight:800;white-space:nowrap}
 .hyg-stepper{display:flex;align-items:center;border:1px solid #e4e7ec;border-radius:10px;background:#fff}
-.hyg-stepper-value{min-width:24px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
-.hyg-page .hyg-item button:is(.hyg-stepper-btn,.hyg-item-trash){display:inline-flex;align-items:center;justify-content:center;width:36px;min-width:0;height:36px;min-height:0;margin:0;padding:0;border:0;border-radius:8px;background:none;color:#667085;font-size:20px;line-height:1;box-shadow:none;cursor:pointer}
+.hyg-stepper-value{min-width:36px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.hyg-page .hyg-item button:is(.hyg-stepper-btn,.hyg-item-trash){display:inline-flex;align-items:center;justify-content:center;width:30px;min-width:0;height:30px;min-height:0;margin:0;padding:0;border:0;border-radius:8px;background:none;color:#667085;font-size:18px;line-height:1;box-shadow:none;cursor:pointer}
 .hyg-page .hyg-item button.hyg-stepper-btn:disabled{opacity:.35;cursor:not-allowed}
 .hyg-page .hyg-item button.hyg-item-trash:hover{color:#b42318;background:#fef3f2}
-@media(max-width:760px){
- .hyg-page .hyg-person .hyg-item{gap:10px;padding:12px}
- .hyg-item-thumb{flex-basis:56px;width:56px;height:56px}
- .hyg-item-side{gap:6px}
- .hyg-page .hyg-item button:is(.hyg-stepper-btn,.hyg-item-trash){width:30px;height:34px}
-}
-/* Điện thoại: số lượng và nút xóa xuống hàng riêng để tên món đủ chỗ hiển thị. */
+/* Điện thoại: tên món được xuống hai dòng. */
 @media(max-width:560px){
- .hyg-page .hyg-person .hyg-item{display:grid;grid-template-columns:56px minmax(0,1fr);align-items:start;row-gap:8px}
  .hyg-page .hyg-item-name,.cart-lines .hyg-item-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere}
- .hyg-item-side{grid-column:2;justify-self:end;gap:10px}
- .hyg-page .hyg-item button:is(.hyg-stepper-btn,.hyg-item-trash){width:36px;height:36px}
 }
 
 /* Popup sửa món: toàn màn hình, trượt từ phải sang. */

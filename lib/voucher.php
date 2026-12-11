@@ -1472,14 +1472,15 @@ function voucher_cart_box(array $summary, ?array $cart = null, string $groupId =
     }
     $entries = $summary['vouchers'] ?? [];
     $applied = array_values(array_filter($entries, fn($entry) => !empty($entry['ok'])));
-    $maxCodes = voucher_max_per_order();
-    $canAdd = count($entries) < $maxCodes;
     $action = base_url('actions/apply_voucher.php');
     $member = function_exists('hym_current_member') ? hym_current_member() : null;
     $memberId = $member ? (int)$member['id'] : 0;
     $subtotal = (int)round(cart_subtotal($cart ?? ($_SESSION['cart'] ?? [])));
     $promo = (int)round((float)($summary['promo_discount'] ?? 0));
-    $lists = $canAdd ? voucher_cart_lists($memberId, $subtotal, $promo, $applied, $cart) : ['wallet' => [], 'system' => []];
+    // Luôn dựng danh sách, kể cả khi đã đủ số mã: khách ngưng áp dụng ngay trên thẻ mã.
+    $lists = voucher_cart_lists($memberId, $subtotal, $promo, $applied, $cart);
+    // Các mã đang nằm trong đơn, tra theo mã (kể cả mã đang chưa đạt điều kiện).
+    $entryByCode = array_column($entries, null, 'code');
     $groupField = $groupId !== '' ? '<input type="hidden" name="group_id" value="' . e($groupId) . '">' : '';
     $loginUrl = base_url('member/index.php');
 
@@ -1493,24 +1494,39 @@ function voucher_cart_box(array $summary, ?array $cart = null, string $groupId =
         return $days <= 30 ? 'Hết hạn sau ' . $days . ' ngày' : 'HSD ' . voucher_public_time($endAt, 'd/m/Y');
     };
 
+    // Ô "Áp dụng" của mã đang dùng: hiển thị mờ, bấm lần nữa là ngưng áp dụng.
+    $appliedButton = function (string $code): string {
+        return '<button class="vb-use is-applied" type="submit" name="remove_code" value="' . e($code) . '"'
+            . ' title="Bấm để ngưng áp dụng" aria-pressed="true" formnovalidate>Áp dụng</button>';
+    };
+    // Dòng trạng thái của mã đang dùng: "Đang dùng", hoặc lý do mã tạm chưa được tính.
+    $appliedNote = function (array $entry): string {
+        return $entry['ok'] ? 'Đang dùng' : voucher_error_text((string)$entry['error']);
+    };
+
     // Một danh sách thẻ mã: bên trái là tên ưu đãi, mã, hạn dùng (kèm lý do nếu chưa dùng được); bên phải là ô "Áp dụng".
-    $renderList = function (array $rows, string $empty) use ($subtotal, $promo, $expiry) {
+    $renderList = function (array $rows, string $empty) use ($subtotal, $promo, $expiry, $entryByCode, $appliedButton, $appliedNote) {
         if (!$rows) {
             return '<p class="vb-empty">' . e($empty) . '</p>';
         }
         $html = '';
         foreach ($rows as $v) {
             $ok = $v['check']['ok'];
+            $entry = $entryByCode[$v['code']] ?? null;
             [, $lead, $big] = voucher_public_headline($v);
-            $html .= '<div class="vb-card' . ($ok ? '' : ' is-off') . '">';
+            $html .= '<div class="vb-card' . ($ok || $entry ? '' : ' is-off') . '">';
             $html .= '<div class="vb-info">';
             $html .= '<div class="vb-title"><strong>' . e($lead . ' ' . $big) . '</strong><span>' . e($v['code']) . '</span></div>';
             $html .= '<p class="vb-sub">' . e($expiry($v['end_at'])) . '</p>';
-            if (!$ok) {
+            if ($entry) {
+                $html .= '<p class="vb-why">' . e($appliedNote($entry)) . '</p>';
+            } elseif (!$ok) {
                 $html .= '<p class="vb-why">' . e(voucher_public_hint($v, $v['check'], $subtotal, $promo)) . '</p>';
             }
             $html .= '</div>';
-            if ($ok) {
+            if ($entry) {
+                $html .= $appliedButton((string)$v['code']);
+            } elseif ($ok) {
                 $html .= '<button class="vb-use" type="submit" name="pick_code" value="' . e($v['code']) . '" formnovalidate>Áp dụng</button>';
             } else {
                 $html .= '<button class="vb-use" type="button" disabled>Áp dụng</button>';
@@ -1519,6 +1535,19 @@ function voucher_cart_box(array $summary, ?array $cart = null, string $groupId =
         }
         return $html;
     };
+
+    // Danh sách có mã đang dùng thì mở sẵn, để khách thấy và bấm ngưng được.
+    $openPanel = '';
+    $listedCodes = [];
+    foreach ($lists as $name => $rows) {
+        $codes = array_column($rows, 'code');
+        $listedCodes = array_merge($listedCodes, $codes);
+        if ($openPanel === '' && array_intersect($codes, array_keys($entryByCode))) {
+            $openPanel = $name;
+        }
+    }
+    // Mã đang dùng nhưng không còn trong hai danh sách (hết lượt, ngừng chạy...): hiện thẻ riêng để vẫn ngưng được.
+    $unlisted = array_diff_key($entryByCode, array_flip($listedCodes));
 
     ob_start(); ?>
     <?php /* VOUCHER-TEMP: nằm trong khối "Ưu đãi" (promotion_selector), ngoài form radio vì form không lồng nhau được */ ?>
@@ -1565,44 +1594,13 @@ function voucher_cart_box(array $summary, ?array $cart = null, string $groupId =
         .vb-card.is-off .vb-title, .vb-card.is-off .vb-sub { opacity: .55; }
         .vb-empty { margin: 0; padding: 8px 0; text-align: center; color: #6b7280; }
         @media (max-width: 420px) { .front-body .container button.vb-tab { gap: 4px; padding: 8px 4px; font-size: 13px; } }
-        .vb-applied { display: grid; gap: 14px; padding: 6px 8px 0 0; margin-bottom: 12px; }
-        .vb-active { position: relative; display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid #f0d2cf; background: #fff8f7; border-radius: 10px; padding: 8px 12px; }
-        .vb-active.is-off { border-color: #dcdfe5; background: #f7f8fa; }
-        .vb-active p { margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; }
-        .vb-remove { position: absolute; top: -11px; right: -9px; display: inline-flex; align-items: center; justify-content: center; width: 3vh; height: 3vh; padding: 0; border: 2px solid #fff; border-radius: 50%; background: #e5322d; color: #fff; cursor: pointer; box-shadow: 0 3px 8px -2px rgba(179, 38, 45, .55); transition: transform .15s ease, background .15s ease; }
-        /* Thắng luật chung ".front-body .container :is(button, .btn) { min-height: 44px }" của app.css. */
-        .front-body .container button.vb-remove { min-height: 0; min-width: 0; white-space: nowrap; }
-        .vb-remove svg { width: 12px; height: 12px; }
-        .vb-remove:hover { background: #c4231e; transform: scale(1.1); }
-        .vb-remove:active { transform: scale(.94); }
-        .vb-remove:focus-visible { outline: 2px solid #b3261e; outline-offset: 2px; }
+        .front-body .container button.vb-use.is-applied { opacity: .5; }
     </style>
     <div class="voucher-box">
         <h3>Mã giảm giá</h3>
-        <?php if ($entries): ?>
-            <form method="post" action="<?= e($action) ?>" class="vb-applied">
-                <?= csrf_field() ?><?= $groupField ?><input type="hidden" name="action" value="remove">
-                <?php foreach ($entries as $entry): ?>
-                    <div class="vb-active<?= $entry['ok'] ? '' : ' is-off' ?>">
-                        <p>
-                            Đang dùng mã <strong><?= e($entry['code']) ?></strong>
-                            <?php if ($entry['ok'] && (int)$entry['discount'] > 0): ?>
-                                · giảm <strong><?= e(currency()) ?><?= money($entry['discount']) ?></strong>
-                            <?php elseif ($entry['ok']): ?>
-                                · <?= empty($entry['pending']) ? 'tặng quà' : '<span class="promotion-help">hãy chọn quà bên dưới</span>' ?>
-                            <?php else: ?>
-                                · <span class="promotion-help"><?= e(voucher_error_text((string)$entry['error'])) ?></span>
-                            <?php endif; ?>
-                        </p>
-                        <button class="vb-remove" type="submit" name="remove_code" value="<?= e($entry['code']) ?>" title="Bỏ mã" aria-label="Bỏ mã <?= e($entry['code']) ?>"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
-                    </div>
-                <?php endforeach; ?>
-            </form>
             <?php foreach ($entries as $entry): ?>
                 <?= voucher_gift_picker_html($entry, $action, $groupField) ?>
             <?php endforeach; ?>
-        <?php endif; ?>
-        <?php if ($canAdd): ?>
             <form method="post" action="<?= e($action) ?>" data-voucher-box>
                 <?= csrf_field() ?><?= $groupField ?><input type="hidden" name="action" value="apply">
                 <div class="vb-input">
@@ -1610,29 +1608,37 @@ function voucher_cart_box(array $summary, ?array $cart = null, string $groupId =
                     <button class="vb-search" type="submit">Tìm kiếm</button>
                 </div>
                 <div class="vb-actions">
-                    <button type="button" class="vb-tab" aria-expanded="false" aria-controls="vb-wallet" data-vb-tab>
+                    <button type="button" class="vb-tab" aria-expanded="<?= $openPanel === 'wallet' ? 'true' : 'false' ?>" aria-controls="vb-wallet" data-vb-tab>
                         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h12a2 2 0 0 1 2 2v1h-6a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h6v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm8 5h8v4h-8v-4Zm3.5 2h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                         Ví của tôi
                         <svg class="vb-chevron" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     </button>
-                    <button type="button" class="vb-tab" aria-expanded="false" aria-controls="vb-system" data-vb-tab>
+                    <button type="button" class="vb-tab" aria-expanded="<?= $openPanel === 'system' ? 'true' : 'false' ?>" aria-controls="vb-system" data-vb-tab>
                         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v4H3V8Zm2 4v9h14v-9M12 8v13M12 8C8 8 7 3 9.5 3S12 8 12 8Zm0 0c4 0 5-5 2.5-5S12 8 12 8Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                         Kho voucher
                         <svg class="vb-chevron" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     </button>
                 </div>
-                <div class="vb-panel" id="vb-wallet" hidden>
+                <?php foreach ($unlisted as $code => $entry): ?>
+                    <div class="vb-card">
+                        <div class="vb-info">
+                            <div class="vb-title"><strong><?= e($code) ?></strong></div>
+                            <p class="vb-why"><?= e($appliedNote($entry)) ?></p>
+                        </div>
+                        <?= $appliedButton((string)$code) ?>
+                    </div>
+                <?php endforeach; ?>
+                <div class="vb-panel" id="vb-wallet"<?= $openPanel === 'wallet' ? '' : ' hidden' ?>>
                     <?php if ($memberId > 0 || $lists['wallet']): ?>
                         <?= $renderList($lists['wallet'], 'Ví của bạn chưa có mã ưu đãi.') ?>
                     <?php else: ?>
                         <p class="vb-empty">Đăng nhập để xem ví ưu đãi của bạn. <a href="<?= e($loginUrl) ?>">Đăng nhập</a></p>
                     <?php endif; ?>
                 </div>
-                <div class="vb-panel" id="vb-system" hidden>
+                <div class="vb-panel" id="vb-system"<?= $openPanel === 'system' ? '' : ' hidden' ?>>
                     <?= $renderList($lists['system'], 'Hiện chưa có mã ưu đãi nào.') ?>
                 </div>
             </form>
-        <?php endif; ?>
     </div>
     <?php
     return ob_get_clean();
