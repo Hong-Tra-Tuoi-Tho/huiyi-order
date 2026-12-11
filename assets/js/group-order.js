@@ -179,79 +179,6 @@
     if (form.closest('.hyg-page') && form.dataset.submitting) { event.preventDefault(); return; }
     if (form.closest('.hyg-page')) form.dataset.submitting = '1';
   });
-  // Bấm ảnh món (hoặc "Sửa"): mở trang sửa món trong popup toàn màn hình trượt từ phải sang, không rời phòng.
-  const openItemPopup = (link) => {
-    if (document.querySelector('.hyg-drawer')) return;
-    const drawer = document.createElement('div');
-    drawer.className = 'hyg-drawer';
-    drawer.setAttribute('role', 'dialog');
-    drawer.setAttribute('aria-modal', 'true');
-    drawer.setAttribute('aria-label', link.dataset.itemPopup);
-    const head = document.createElement('div');
-    head.className = 'hyg-drawer-head';
-    const back = document.createElement('button');
-    back.type = 'button';
-    back.className = 'hyg-drawer-back';
-    back.textContent = '←';
-    back.setAttribute('aria-label', link.dataset.popupClose);
-    const title = document.createElement('strong');
-    title.textContent = link.dataset.itemPopup;
-    head.append(back, title);
-    const frame = document.createElement('iframe');
-    frame.title = link.dataset.itemPopup;
-    frame.src = link.href;
-    drawer.append(head, frame);
-
-    const close = () => {
-      document.removeEventListener('keydown', onKey);
-      document.documentElement.classList.remove('hyg-drawer-open');
-      drawer.classList.remove('is-open');
-      setTimeout(() => drawer.remove(), 260);
-    };
-    const onKey = (event) => { if (event.key === 'Escape') close(); };
-
-    frame.addEventListener('load', () => {
-      let doc, path;
-      try {
-        doc = frame.contentDocument;
-        path = frame.contentWindow.location.pathname;
-      } catch (_) { window.location.href = link.href; return; }
-      // Lưu xong server chuyển về phòng nhóm: đóng popup và cập nhật danh sách món.
-      if (/\/group\/(index\.php)?$/.test(path)) {
-        close();
-        refresh(true);
-        return;
-      }
-      // Trong popup chỉ cần phần sửa món, ẩn header/footer của trang.
-      const style = doc.createElement('style');
-      style.textContent = '.topbar,.back,.hyg-mode,.site-footer,.floating-cart{display:none!important}';
-      doc.head.append(style);
-      doc.addEventListener('keydown', onKey);
-      doc.addEventListener('submit', (event) => { if (!event.defaultPrevented) frame.classList.remove('is-ready'); });
-      frame.classList.add('is-ready');
-    });
-
-    back.addEventListener('click', close);
-    document.addEventListener('keydown', onKey);
-    // Bỏ focus để lượt cập nhật tự động không bị hoãn.
-    link.blur();
-    document.body.append(drawer);
-    document.documentElement.classList.add('hyg-drawer-open');
-    drawer.getBoundingClientRect();
-    drawer.classList.add('is-open');
-  };
-  document.addEventListener('click', (event) => {
-    const link = event.target.closest('a[data-item-popup]');
-    if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    event.preventDefault();
-    openItemPopup(link);
-  });
-  // Danh sách tùy chọn của dòng món: bấm ra ngoài thì đóng.
-  document.addEventListener('click', (event) => {
-    document.querySelectorAll('.hyg-item-opts[open]').forEach((box) => {
-      if (!box.contains(event.target)) box.open = false;
-    });
-  });
   // Step guide (2 → 3 once the group has a drink); server-rendered and escaped like the share card.
   function updateSteps(data) {
     const slot = document.getElementById('hyg-steps-slot');
@@ -306,19 +233,6 @@
           const picked = live.querySelector('[data-promotion-selector] input[name="promotion_mode"]:checked');
           const same = picked && replacement.querySelector(`[data-promotion-selector] input[name="promotion_mode"][value="${picked.value}"]:not(:disabled)`);
           if (same) same.checked = true;
-          // Giữ danh sách tùy chọn của món đang mở.
-          live.querySelectorAll('.hyg-item-opts[open]').forEach((box) => {
-            const id = box.closest('[data-item-id]')?.dataset.itemId;
-            const fresh = id && replacement.querySelector(`[data-item-id="${id}"] .hyg-item-opts`);
-            if (fresh) fresh.open = true;
-          });
-          // Giữ danh sách mã giảm giá đang mở.
-          const opened = live.querySelector('[data-vb-tab][aria-expanded="true"]')?.getAttribute('aria-controls');
-          const tab = opened && replacement.querySelector(`[data-vb-tab][aria-controls="${opened}"]`);
-          if (tab) {
-            tab.setAttribute('aria-expanded', 'true');
-            replacement.querySelector('#' + opened).hidden = false;
-          }
           live.replaceWith(replacement); lastSignature = data.signature;
         }
         const shareBox = document.querySelector('.hyg-share');
@@ -337,22 +251,4 @@
     window.addEventListener('pagehide', () => clearInterval(pollTimer));
     window.addEventListener('pageshow', event => { if (event.persisted) { clearInterval(pollTimer); pollTimer = setInterval(() => refresh(), 3000); refresh(); } });
   }
-})();
-
-// Khối ưu đãi của đơn nhóm: mobile nằm dưới danh sách món, desktop nằm ở cột tổng tiền.
-(() => {
-  const desktop = window.matchMedia('(min-width: 761px)');
-  const place = () => {
-    const live = document.getElementById('hyg-room-live');
-    const offers = live?.querySelector('[data-offers]');
-    if (!offers) return;
-    const target = live.querySelector(desktop.matches ? '[data-offers-desk]' : '[data-offers-home]');
-    if (target && offers.parentElement !== target) target.append(offers);
-  };
-  const live = document.getElementById('hyg-room-live');
-  if (!live) return;
-  place();
-  desktop.addEventListener('change', place);
-  // Poll, voucher và vòng quay đều thay cả #hyg-room-live nên phải đặt lại chỗ sau mỗi lần thay.
-  new MutationObserver(place).observe(live.parentElement, { childList: true });
 })();

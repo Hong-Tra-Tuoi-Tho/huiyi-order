@@ -228,105 +228,6 @@ function hcc_remove(string $key): void
     unset($_SESSION['cart'][$key]);
 }
 
-/** Dòng giỏ theo cấu hình đang bán. Ném GroupOrderError nếu món không còn đặt được như đã chọn. */
-function cart_resolve_row(array $row, array $cart): array
-{
-    if (!empty($row['is_combo'])) {
-        return hgc_resolve_combo(['id' => (int)($row['combo_id'] ?? 0)]);
-    }
-
-    $selection = hyg_selection($row);
-
-    if (!empty($row['combo_drink'])) {
-        $parent = $cart[(string)($row['combo_parent'] ?? '')] ?? null;
-        if (!$parent) {
-            hyg_fail('combo_unavailable');
-        }
-
-        $selection['kind'] = 'combo_drink';
-        $selection['combo_id'] = (int)$parent['combo_id'];
-        $selection['combo_group'] = (int)($row['combo_group'] ?? 0);
-
-        return hgc_resolve_drink($selection);
-    }
-
-    return hyg_resolve($selection);
-}
-
-/**
- * Đối chiếu giỏ đặt lẻ với cấu hình đang bán (cùng quy tắc với đơn nhóm).
- * Món không còn bán thì bỏ khỏi giỏ, món đổi giá thì cập nhật giá.
- * Trả về true nếu giỏ đã đổi; thông báo cho khách nằm trong $_SESSION['cart_notice'].
- */
-function cart_sync_catalog(): bool
-{
-    // Đơn trước chưa rõ kết quả: giữ nguyên giỏ để còn đối chiếu được với đơn đã gửi.
-    if (function_exists('hcq_unknown_token') && hcq_unknown_token(hcq_context())) {
-        return false;
-    }
-
-    $notices = [];
-    // Dòng combo đứng trước ly nước của nó, nên combo bị bỏ thì ly nước cũng đã được bỏ theo.
-    foreach (array_keys($_SESSION['cart'] ?? []) as $key) {
-        $row = $_SESSION['cart'][$key] ?? null;
-        if ($row === null) {
-            continue;
-        }
-
-        try {
-            $current = cart_resolve_row($row, $_SESSION['cart']);
-        } catch (GroupOrderError $e) {
-            $notices[] = hcc_t('item_removed', ['name' => (string)($row['name'] ?? '')]);
-            hcc_remove((string)$key);
-            continue;
-        }
-
-        $samePrice = abs((float)$current['unit_price'] - (float)($row['unit_price'] ?? 0)) < 0.001;
-        $sameCups = (int)($current['total_cups'] ?? 0) === (int)($row['total_cups'] ?? 0) || empty($row['is_combo']);
-        if ($samePrice && $sameCups) {
-            continue;
-        }
-
-        $row['base_price'] = $current['base_price'];
-        $row['unit_price'] = $current['unit_price'];
-        $row['toppings'] = $current['toppings'];
-        if (!empty($row['is_combo'])) {
-            $row['total_cups'] = $current['total_cups'];
-        }
-        $_SESSION['cart'][$key] = $row;
-
-        $notices[] = hcc_t($samePrice ? 'combo_changed' : 'price_changed', [
-            'name' => (string)($row['name'] ?? ''),
-            'price' => currency() . money($row['unit_price']),
-        ]);
-    }
-
-    if (!$notices) {
-        return false;
-    }
-
-    $_SESSION['cart_notice'] = array_values(array_unique(array_merge($_SESSION['cart_notice'] ?? [], $notices)));
-
-    return true;
-}
-
-/** Hộp thông báo giỏ vừa thay đổi; hiện một lần rồi xóa. */
-function cart_notice_html(): string
-{
-    $notices = $_SESSION['cart_notice'] ?? [];
-    unset($_SESSION['cart_notice']);
-    if (!$notices) {
-        return '';
-    }
-
-    $html = '';
-    foreach ($notices as $notice) {
-        $html .= '<p>' . e($notice) . '</p>';
-    }
-
-    return '<div class="alert danger" role="alert">' . $html . '</div>';
-}
-
 /** Thông báo lỗi của luật combo theo ngôn ngữ hiện tại. */
 function hcc_error_text(Throwable $e): string
 {
@@ -349,9 +250,6 @@ function hcc_t(string $key, array $vars = []): string
             'done' => 'Xong, về giỏ hàng',
             'combo_label' => 'Combo',
             'remove_combo' => 'Xoá combo',
-            'item_removed' => '“{name}” không còn đặt được như bạn đã chọn nên đã được bỏ khỏi giỏ. Vui lòng kiểm tra lại giỏ hàng.',
-            'price_changed' => 'Giá “{name}” đã đổi thành {price}. Vui lòng kiểm tra lại trước khi đặt.',
-            'combo_changed' => 'Combo “{name}” vừa được cửa hàng cập nhật. Vui lòng kiểm tra lại số ly đã chọn.',
         ],
         'en' => [
             'pick_drinks' => 'Pick drinks',
@@ -361,9 +259,6 @@ function hcc_t(string $key, array $vars = []): string
             'done' => 'Done, back to cart',
             'combo_label' => 'Combo',
             'remove_combo' => 'Remove combo',
-            'item_removed' => '“{name}” is no longer available as you chose it and was removed. Please check your cart.',
-            'price_changed' => 'The price of “{name}” is now {price}. Please check before ordering.',
-            'combo_changed' => 'The combo “{name}” was just updated. Please check your drinks.',
         ],
         'zh' => [
             'pick_drinks' => '選擇飲品',
@@ -373,9 +268,6 @@ function hcc_t(string $key, array $vars = []): string
             'done' => '完成，回購物車',
             'combo_label' => '套餐',
             'remove_combo' => '刪除套餐',
-            'item_removed' => '「{name}」目前無法依您的選擇訂購，已從購物車移除，請重新確認。',
-            'price_changed' => '「{name}」的價格已更新為 {price}，請確認後再下單。',
-            'combo_changed' => '套餐「{name}」剛剛已更新，請重新確認飲品。',
         ],
     ];
 

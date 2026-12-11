@@ -3,7 +3,6 @@ require __DIR__.'/../lib/bootstrap.php';
 if($_SERVER['REQUEST_METHOD']!=='POST'){http_response_code(405);header('Allow: POST');exit;}
 require_once __DIR__.'/../lib/promotion_views.php';
 require_once __DIR__.'/../lib/customer_checkout.php';
-require_once __DIR__.'/../lib/mini_game_spin.php';
 header('Cache-Control: private, no-store, max-age=0');
 function hcq_restore_existing(string $token,string $context,string $group): void {
     $request=hcq_lookup($token,$context);if(!$request)return;
@@ -24,18 +23,11 @@ if(hcq_outcome($postedToken,$checkoutContext)){
     try{$saved=htp_customer_order($checkoutRequest['order_no']);hcq_saved($postedToken,$saved['order_no']);header('Location: '.base_url('payment.php?order='.rawurlencode($saved['order_no'])),true,303);exit;}catch(Throwable $e){hcq_fail($checkoutContext,$groupId,htp_ux('unknown'));}
 }
 $groupCheckout=null;
-// Hết giờ Mini Game ngay lúc bấm gửi: giỏ đã bị xóa kèm thông báo, không được lưu đơn với giá khác giá khách đang thấy.
-if($groupId===''&&hcgs_session_id()!==''){
-    hcgs_current();
-    if(empty($_SESSION['cart']))redirect(base_url('cart.php'));
-}
 $cart=$_SESSION['cart']??[]; if(!$groupId&&!$cart) redirect(base_url('index.php'));
 if(!$groupId&&!hcc_all_complete($cart))redirect(base_url('cart.php'));
 $draft=hcq_capture($checkoutContext,$_POST);$values=$draft['values'];
 if($groupId===''&&$values['payment_method']==='split'){$_SESSION['checkout_drafts'][$checkoutContext]['errors']['payment_method']='incomplete_data';$draft['errors']['payment_method']='incomplete_data';}
 if($draft['errors'])hcq_fail($checkoutContext,$groupId,htp_ux('draft_error'));
-// Món ngừng bán hoặc đổi giá sau khi khách vào trang thanh toán: không tạo đơn, quay lại cho khách xem lại.
-if($groupId===''&&cart_sync_catalog())redirect(base_url('checkout.php'));
 $name=$values['customer_name'];$phone=$values['phone'];$address=$values['address'];$pay=$values['payment_method'];$invoice=(int)$values['invoice_required'];$orderNote=$values['order_note'];
 $companyName=$values['invoice_company_name'];$taxId=$values['invoice_tax_id'];$companyAddress=$values['invoice_company_address'];$companyRepresentative=$values['invoice_company_representative'];$companyPhone=$values['invoice_company_phone'];$invoiceEmail=$values['invoice_email'];
 if(!$invoice)$companyName=$taxId=$companyAddress=$companyRepresentative=$companyPhone=$invoiceEmail='';
@@ -44,14 +36,6 @@ if(!$invoice)$companyName=$taxId=$companyAddress=$companyRepresentative=$company
 $walletToken=customer_game_wallet_token(true);
 $orderMember=hym_current_member();
 $orderMemberId=$orderMember?(int)$orderMember['id']:null;
-// Quà vòng quay hết hạn trong lúc khách ở trang đặt hàng: không lưu đơn với giá khác giá khách đang thấy.
-$shownWheelSession=$_POST['wheel_session']??'';
-if($shownWheelSession!==''&&wheel_game_enabled()){
-    $wheelSessionNow=hms_find_session($orderMemberId,hms_guest_token(),$groupId);
-    if(($wheelSessionNow['id']??'')!==$shownWheelSession){
-        hcq_fail($checkoutContext,$groupId,hms_expired_text());
-    }
-}
 if($groupId===''){
     $given=$_POST['promotion_signature']??null;
     $choice=promotion_cart_choice($cart);
@@ -74,8 +58,6 @@ if($retry=hcq_outcome($checkoutToken,$checkoutContext)){
 if($checkoutRequest&&!hash_equals($checkoutRequest['signature'],$requestSignature))hcq_fail($checkoutContext,$groupId,htp('changed'));
 // Resolve (or expire) the checkout Mini Game session before the order transaction opens.
 $gameSessionId=hcgs_prize_row($groupId)?hcgs_session_id():'';
-// Phiên vừa hết giờ giữa hai lần kiểm tra: cũng dừng lại.
-if($groupId===''&&empty($_SESSION['cart']))redirect(base_url('cart.php'));
 $no=order_no();hcq_saved($checkoutToken,$no,'unknown');
 // Persist the reservation before SQL. A process crash must leave an unknown result, never an open retry.
 if(session_status()!==PHP_SESSION_ACTIVE||!session_write_close())hcq_fail($checkoutContext,$groupId,htp_ux('unknown'));
@@ -85,9 +67,6 @@ if(!$reopenedRequest||($reopenedRequest['state']??'')!=='unknown'||($reopenedReq
 $pdo=db();
 // Bảng chi tiết combo của đơn (lib/order_combo.php): tạo ngoài transaction vì DDL tự commit; lỗi thì đơn vẫn lưu như cũ.
 occ_schema();
-// Cùng lý do: bảng và cột của vòng quay phải có sẵn trước transaction.
-$wheelOn=wheel_game_enabled();
-if($wheelOn)hms_schema();
 try{
     $pdo->beginTransaction();
     if($groupId!==''){
@@ -111,8 +90,7 @@ try{
     $subtotal=cart_subtotal($cart);$discount=(float)$coupon['discount'];$total=max(0,$subtotal-$discount);$couponCode=$coupon['valid']?$coupon['code']:'';
     $eligibleDrinkQty=promotion_game_qty($cart);
     // VOUCHER-TEMP: lượt rút thưởng chỉ xét ưu đãi (promo_discount), mã giảm giá không làm mất lượt.
-    // Vòng quay đã chơi xong trước khi đặt đơn nên đơn không được cộng lượt sau đó.
-    $expectedGameChances=!$wheelOn&&$choice['mode']==='draw'&&$couponCode===''&&(float)($coupon['promo_discount']??$discount)<=0?game_saved_chance_count($eligibleDrinkQty,(int)$choice['expected_chances']):0;
+    $expectedGameChances=$choice['mode']==='draw'&&$couponCode===''&&(float)($coupon['promo_discount']??$discount)<=0?game_saved_chance_count($eligibleDrinkQty,(int)$choice['expected_chances']):0;
     // Money prizes won in this checkout session are summed, taken off this order and spent with it.
     $gameCash=hcgs_cash_discount($cart,$coupon,hcgs_row($gameSessionId));
     if($gameCash['discount']>0){
@@ -120,17 +98,8 @@ try{
         foreach($gameCash['line_discounts'] as $k=>$v)$coupon['line_discounts'][$k]=($coupon['line_discounts'][$k]??0)+$v;
         $couponCode=implode(',',$gameCash['codes']);if(strlen($couponCode)>80)$couponCode=$gameCash['codes'][0].' +'.(count($gameCash['codes'])-1);
     }
-    // Quà vòng quay: chỉ khi khách đang chọn ưu đãi mini-game, số lượt đếm lại từ giỏ của đơn thật.
-    $wheelQuote=['discount'=>0,'prizes'=>[],'session'=>null];
-    if($wheelOn&&$choice['mode']==='draw'&&(float)($coupon['promo_discount']??0)<=0){
-        $wheelQuote=hms_quote($orderMemberId,hms_guest_token(),$groupId,$cart,(int)round($subtotal),(int)round($total),true);
-        foreach($wheelQuote['prizes'] as $prize)voucher_spread_discount($cart,$coupon,(int)$prize['discount'],$prize['lines']);
-        $discount+=$wheelQuote['discount'];$total=max(0,$subtotal-$discount);
-        $giftNote=hms_gift_note($wheelQuote);
-        if($giftNote!=='')$orderNote=trim($orderNote."\n".$giftNote);
-    }
     $st=$pdo->prepare('INSERT INTO orders(order_no,customer_name,phone,address,payment_method,invoice_required,invoice_company_name,invoice_tax_id,invoice_company_address,invoice_company_representative,invoice_company_phone,invoice_email,order_note,coupon_code,subtotal_amount,discount_amount,total_amount,game_wallet_token,group_room_id,group_title,member_id,promotion_mode,game_chances_expected,checkout_request_hash) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
-    $st->execute([$no,$name,$phone,$address,$pay,$invoice?1:0,$companyName?:null,$taxId?:null,$companyAddress?:null,$companyRepresentative?:null,$companyPhone?:null,$invoiceEmail?:null,$orderNote?:null,$couponCode?:null,$subtotal,$discount,$total,!$wheelOn&&$choice['mode']==='draw'?($walletToken?:null):null,$groupCheckout['room']['id']??null,$groupCheckout['room']['title']??null,$orderMemberId,$choice['mode'],$expectedGameChances,hash('sha256',$checkoutToken)]);
+    $st->execute([$no,$name,$phone,$address,$pay,$invoice?1:0,$companyName?:null,$taxId?:null,$companyAddress?:null,$companyRepresentative?:null,$companyPhone?:null,$invoiceEmail?:null,$orderNote?:null,$couponCode?:null,$subtotal,$discount,$total,$choice['mode']==='draw'?($walletToken?:null):null,$groupCheckout['room']['id']??null,$groupCheckout['room']['title']??null,$orderMemberId,$choice['mode'],$expectedGameChances,hash('sha256',$checkoutToken)]);
     $oid=(int)$pdo->lastInsertId();
     // VOUCHER-TEMP: ghi dùng voucher cùng transaction tạo đơn; hết lượt / sai điều kiện / lỗi thì cả đơn rollback. Hủy đơn sẽ hoàn lại (order_workflow.php).
     // Đơn nhiều mã: ghi dùng từng mã theo thứ tự áp, mỗi mã chặn đúng số tiền giỏ hàng đã tính (cap).
@@ -166,12 +135,7 @@ try{
     // VOUCHER-TEMP: quà tặng của mã giảm giá (Tặng nước) lưu thành dòng 0đ, giống quà Mini Game:
     // base_price = giá gốc, discount_amount = giá gốc × số lượng, line_total = 0. Không đổi tiền đơn.
     $voucherGiftSt=$pdo->prepare('INSERT INTO order_items(order_id,product_id,standalone_topping_id,product_name,cup_size,base_price,ice_choice,sugar_choice,toppings_text,unit_price,discount_amount,qty,line_total) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)');
-    // Ly / topping trúng từ vòng quay lưu cùng kiểu dòng 0đ này.
-    $giftRows=array_merge(
-        array_values($coupon['voucher_gifts']??[]),
-        $wheelOn?hms_gift_items($wheelQuote):[]
-    );
-    foreach($giftRows as $voucherGift){
+    foreach($coupon['voucher_gifts']??[] as $voucherGift){
         // Quà nước: product_id; quà topping: standalone_topping_id (giống quà Mini Game).
         $voucherGiftSt->execute([
             $oid,
@@ -204,7 +168,6 @@ try{
     }
     // One coupon may hold several gift items; it is spent once.
     foreach(array_keys($usedGifts??[]) as $giftCode)if(!mark_customer_coupon_used($giftCode,$oid))throw new RuntimeException('Coupon already used.');
-    if($wheelOn)hms_redeem_locked($wheelQuote,$oid,(int)round($subtotal),$orderMemberId,hms_guest_token());
     if($groupCheckout){
         hyg_finish($groupCheckout,$oid,$pay);
         // Members become children of the leader; the leader's parent earns points once the order is done (see member_referral.php).
@@ -213,8 +176,6 @@ try{
     htp_initialize_order($oid);
     // Chances already granted at checkout are kept by this order and never awarded twice.
     if($gameSessionId!=='')hcgs_complete_locked($gameSessionId,$oid);
-    // Đóng phiên vòng quay ở mọi đơn (kể cả đơn chọn ưu đãi khác). Đặt sau phiên đếm giờ của đơn nhóm để số lượt ghi trên đơn không bị ghi đè.
-    if($wheelOn)hms_complete_locked($wheelQuote['session']??hms_find_session($orderMemberId,hms_guest_token(),$groupId,true),$oid,$eligibleDrinkQty);
     // This server-generated reference also authorizes recovery if COMMIT loses its reply.
     if($orderMemberId===null)htp_remember_customer_order($no);
     $commitStarted=true;
@@ -234,7 +195,6 @@ try{
 hcq_saved($checkoutToken,$no);unset($_SESSION['checkout_drafts'][$checkoutContext],$_SESSION['checkout_errors'][$checkoutContext]);
 if($gameSessionId!=='')unset($_SESSION[HCGS_KEY]);
 if($groupId===''){$_SESSION['cart']=[]; clear_coupon();unset($_SESSION['promotion_mode']);voucher_clear_session();/* VOUCHER-TEMP */}
-else voucher_in_scope($groupId,fn()=>voucher_clear_session());
 // Tracking: đơn đã COMMIT thành công thì server tự ghi, web không gửi event này.
 htk_server_event('order',$orderMemberId,$groupId);
 $_SESSION['last_order_no']=$no;

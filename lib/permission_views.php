@@ -276,8 +276,62 @@ function hrp_view_permission_tree(array $tree, array $granted): void
 // ---------------------------------------------------------------------------
 // Tab "Danh mục quyền"
 // Mỗi chức năng (page) có quyền xem trang và danh sách quyền thao tác (action). Mặc định chỉ có quyền xem.
-// Quyền thao tác do admin tự tạo bằng nút Cấu hình, mở hộp thoại để đặt tên và chọn phần tử cần kiểm soát; mã quyền tự sinh.
+// Quyền thao tác do admin tự tạo bằng nút Cấu hình, mở hộp thoại để đặt tên, mã quyền và chọn phần tử cần kiểm soát.
 // ---------------------------------------------------------------------------
+
+/** Mã quyền thao tác mà backend đang kiểm tra, theo page cha: [mã page => [mã action => khóa văn bản của tên gợi ý]]. */
+const HRP_BACKEND_ACTIONS = [
+    'order.view' => [
+        'order.status' => 'backend_order_status',
+        'order.payment' => 'backend_order_payment',
+        'order.dispatch' => 'backend_order_dispatch',
+        'order.voucher_handover' => 'backend_order_voucher',
+        'order.resend_email' => 'backend_order_email',
+        'order.export' => 'backend_order_export',
+    ],
+    'category.manage' => [
+        'category.edit' => 'backend_category_edit',
+    ],
+    'profile.manage' => [
+        'profile.edit' => 'backend_profile_edit',
+    ],
+    'topping.manage' => [
+        'topping.edit' => 'backend_topping_edit',
+    ],
+    'banner.manage' => [
+        'banner.edit' => 'backend_banner_edit',
+    ],
+    'store.manage' => [
+        'store.edit' => 'backend_store_edit',
+    ],
+    'payment_account.manage' => [
+        'payment_account.edit' => 'backend_payment_account_edit',
+    ],
+    'member.settings' => [
+        'member_settings.edit' => 'backend_member_settings_edit',
+    ],
+    'settings.manage' => [
+        'settings.edit' => 'backend_settings_edit',
+    ],
+    'game.manage' => [
+        'game.edit' => 'backend_game_edit',
+    ],
+    'voucher.manage' => [
+        'voucher.edit' => 'backend_voucher_edit',
+    ],
+    'product.manage' => [
+        'product.edit' => 'backend_product_edit',
+    ],
+    'combo.manage' => [
+        'combo.duplicate' => 'backend_combo_duplicate',
+        'combo.edit' => 'backend_combo_edit',
+        'combo.delete' => 'backend_combo_delete',
+    ],
+    'member.view' => [
+        'member.export' => 'backend_member_export',
+        'member.manage' => 'backend_member_manage',
+    ],
+];
 
 /**
  * Các route cụ thể có thể mở để chọn phần tử: mẫu không có dấu * giữ nguyên, mẫu có * (ví dụ admin/product*.php)
@@ -392,28 +446,6 @@ function hrp_view_catalog(string $guard, int $pageId = 0): void
         <div class="hrp-toolbar">
             <?php hrp_view_guard_switch('catalog', $guard); ?>
             <span class="muted"><?= e(hrp_t('perm_stats', count($tree), count($tree) + $actionTotal)) ?></span>
-        </div>
-
-        <div class="hrp-io" data-hrp-io>
-            <div class="hrp-io-info">
-                <h3><?= e(hrp_t('catalog_io_title')) ?></h3>
-                <p class="muted"><?= e(hrp_t('catalog_io_hint')) ?></p>
-                <a class="btn hrp-btn-secondary"
-                   href="<?= e(hrp_url(['tab' => 'catalog', 'guard' => $guard === 'admin' ? '' : $guard, 'export' => 1])) ?>">
-                    <?= e(hrp_t('catalog_io_export')) ?>
-                </a>
-            </div>
-            <form method="post" class="hrp-io-form" data-hrp-io-form enctype="multipart/form-data">
-                <?= csrf_field() ?>
-                <input type="hidden" name="action" value="catalog_import">
-                <?= hrp_return_fields('catalog', $guard, $selected !== null ? (int)$selected['id'] : 0) ?>
-                <textarea name="catalog_json" hidden data-hrp-io-json></textarea>
-                <label class="hrp-drop" data-hrp-drop
-                       data-bad-file="<?= e(hrp_t('catalog_io_bad_file')) ?>" data-busy="<?= e(hrp_t('catalog_io_busy')) ?>">
-                    <input type="file" accept=".json,application/json" data-hrp-io-file hidden>
-                    <span data-hrp-drop-text><?= e(hrp_t('catalog_io_drop')) ?></span>
-                </label>
-            </form>
         </div>
 
         <div class="hrp-layout">
@@ -575,7 +607,7 @@ function hrp_dialog_page(string $guard, ?array $page): void
 
 /**
  * Hộp thoại "Cấu hình quyền thao tác". $action null là thêm quyền thao tác mới cho $page.
- * $existing giữ lại cho tương thích với nơi gọi (không còn dùng).
+ * $existing là các mã quyền đã có (để chỉ gợi ý mã backend chưa được khai báo).
  */
 function hrp_dialog_action(string $guard, array $page, ?array $action, array $existing): void
 {
@@ -599,6 +631,12 @@ function hrp_dialog_action(string $guard, array $page, ?array $action, array $ex
     )));
     $selectors = $isNew ? '' : implode("\n", $action['selectors']);
     $routes = $isNew ? '' : implode("\n", hrp_route_patterns($action['route_path']));
+    $suggestions = [];
+    foreach (HRP_BACKEND_ACTIONS[$page['code']] ?? [] as $code => $nameKey) {
+        if (!isset($existing[$code])) {
+            $suggestions[$code] = hrp_t($nameKey);
+        }
+    }
 ?>
     <dialog class="hrp-dialog" id="<?= e($dialogId) ?>" aria-labelledby="<?= e($dialogId) ?>-title">
         <form method="post" class="hrp-dialog-form" autocomplete="off">
@@ -620,6 +658,21 @@ function hrp_dialog_action(string $guard, array $page, ?array $action, array $ex
                 <label><?= e(hrp_t('perm_action_name')) ?> *
                     <input name="name_vi" maxlength="160" required data-hrp-name value="<?= e($action['name_vi'] ?? '') ?>">
                 </label>
+                <?php if ($isNew): ?>
+                    <label><?= e(hrp_t('perm_backend_link')) ?>
+                        <select name="code" data-hrp-code>
+                            <option value=""><?= e(hrp_t('perm_backend_none')) ?></option>
+                            <?php foreach ($suggestions as $code => $label): ?>
+                                <option value="<?= e($code) ?>" data-hrp-fill-name="<?= e($label) ?>"><?= e($label) ?> (<?= e($code) ?>)</option>
+                            <?php endforeach; ?>
+                        </select>
+                        <small><?= e(hrp_t('perm_backend_link_help')) ?></small>
+                    </label>
+                <?php else: ?>
+                    <label><?= e(hrp_t('perm_action_code')) ?>
+                        <input name="code" data-hrp-code value="<?= e($action['code'] ?? '') ?>" readonly>
+                    </label>
+                <?php endif; ?>
 
                 <div class="hrp-field">
                     <span class="hrp-field-label"><?= e(hrp_t('perm_elements')) ?></span>
@@ -808,10 +861,6 @@ function hrp_handle_post(string $action, array $post, int $actorId): array
         case 'catalog_delete':
             hrp_permission_delete($guard, $actorId, (int)($post['id'] ?? 0));
             return ['catalog_deleted', []];
-
-        case 'catalog_import':
-            $result = hrp_catalog_import($guard, $actorId, $post['catalog_json'] ?? '');
-            return ['catalog_imported:' . $result['created'] . ':' . $result['updated'], []];
 
         case 'ui_mode_save':
             hrp_ui_mode_save($actorId, $post['mode'] ?? null);

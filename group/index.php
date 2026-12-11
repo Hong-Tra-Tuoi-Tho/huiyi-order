@@ -53,10 +53,6 @@ if (is_array($pendingNickname) && $invited && ($pendingNickname['invite'] ?? '')
   if (($pendingNickname['created_at'] ?? 0) >= time() - 1800) $memberNickname = (string)($pendingNickname['nickname'] ?? '');
 }
 front_header(gt('title'));
-// Thông báo áp / bỏ mã giảm giá (actions/apply_voucher.php).
-$couponMsg = (string)($_SESSION['coupon_message'] ?? '');
-$couponErr = (string)($_SESSION['coupon_error'] ?? '');
-unset($_SESSION['coupon_message'], $_SESSION['coupon_error']);
 $msg = (string)($_SESSION['hyg_message'] ?? '');
 unset($_SESSION['hyg_message']);
 $orderSuccess = !empty($_SESSION['hyg_order_success']);
@@ -67,8 +63,6 @@ unset($_SESSION['hyg_order_success']);
   <?php /* Nhóm combo: "menu" của nhóm là trang chọn combo (chủ nhóm) / chọn nước (thành viên), không phải danh sách món. */ ?>
   <a class="back" href="<?= e(base_url($r ? 'index.php?group=' . $r['public_id'] : 'index.php')) ?>">← <?= e(t('back_menu')) ?></a>
   <?php if ($msg !== ''): ?><div class="alert info"><?= e($msg) ?></div><?php endif; ?>
-  <?php if ($r && $couponMsg !== ''): ?><div class="alert success" role="status" data-coupon-flash><?= e($couponMsg) ?></div><?php endif; ?>
-  <?php if ($r && $couponErr !== ''): ?><div class="alert danger" role="alert" data-coupon-flash><?= e($couponErr) ?></div><?php endif; ?>
   <?php if (!$r && !$invited): ?>
     <!-- Group order guide: create page = step 1. -->
     <?= hyg_render_steps(1) ?>
@@ -94,18 +88,6 @@ unset($_SESSION['hyg_order_success']);
     <?php if (hyg_host($r)): ?><div id="hyg-share-slot"><?= $share ?></div><?php endif; ?>
     <div class="hyg-sync" role="status"><span data-sync-status><?= e(gt('sync')) ?></span><button type="button" class="hyg-text-btn" data-group-refresh><?= e(gt('refresh')) ?></button></div>
     <?= hyg_render_room($r) ?>
-    <?php
-    // Popup vòng quay của trưởng nhóm, nằm ngoài vùng tự làm mới của phòng.
-    $roomCart = hyg_cart($r, false);
-    $roomCoupon = hyg_coupon($r, $roomCart, false);
-    $wheel = hyg_room_wheel($r, $roomCart, promotion_room_choice($r, $roomCart), $roomCoupon, hyg_payment_summary($r, $roomCart, $roomCoupon))['wheel'];
-    ?>
-    <?php if ($wheel && $r['status'] === 'open'): ?>
-      <dialog id="minigameModal" class="wheel-dialog" tabindex="-1">
-        <?php require __DIR__ . '/../minigame/wheel.php'; ?>
-      </dialog>
-      <script src="<?= e(base_url('assets/js/cart-wheel.js?v=4')) ?>" defer></script>
-    <?php endif; ?>
     <script id="hyg-config" type="application/json">
       <?= json_encode(['snapshot' => base_url('group/state.php?id=' . $r['public_id']), 'copy' => gt('copied'), 'manual' => gt('manual_copy'), 'offline' => gt('offline'), 'changed' => gt('changed_notice'), 'sync' => gt('sync'), 'serverTime' => time(), 'qrError' => gt('qr_error'), 'copyLabel' => gt('copy'), 'sheetTitle' => gt('share_sheet_title'), 'sheetHint' => gt('share_sheet_hint'), 'zalo' => gt('share_zalo'), 'zaloCopied' => gt('share_zalo_copied'), 'zaloInsideCopied' => gt('share_zalo_inside_copied'), 'messenger' => gt('share_messenger'), 'telegram' => gt('share_telegram'), 'more' => gt('share_more'), 'close' => gt('share_close'),'roomExpired' => gt('room_expired')], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS | JSON_UNESCAPED_UNICODE) ?>
     </script>

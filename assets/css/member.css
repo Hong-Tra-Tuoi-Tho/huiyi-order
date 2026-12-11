@@ -141,32 +141,3 @@
 .hym-points-value b{font-size:32px;line-height:1.1;font-weight:900;font-variant-numeric:tabular-nums}
 .hym-points-value span{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#b45309}
 @media(max-width:560px){.hym-points{flex-wrap:wrap;padding:16px}.hym-points-icon{flex-basis:42px;width:42px;height:42px;font-size:20px}.hym-points-value{width:100%;flex-direction:row;gap:8px;align-items:baseline}}
-/* Trang tài khoản: 2 tab Mã voucher / Đơn hàng. */
-.hym-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:12px;padding:5px;border:1px solid var(--line);border-radius:16px;background:#fff}
-.front-body .container button.hym-tab{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:8px;border:0;border-radius:12px;background:transparent;color:var(--muted);font:inherit;font-size:16px;font-weight:750;cursor:pointer;box-shadow:none}
-.front-body .container button.hym-tab[aria-selected="true"]{background:#B32424;color:#fff}
-.hym-tab:focus-visible{outline:3px solid #B32424;outline-offset:2px}
-.hym-tab-count{min-width:24px;padding:1px 7px;border-radius:999px;background:#eef2f6;color:#344054;font-size:13px;line-height:1.6}
-.hym-card[role="tabpanel"]>:first-child{margin-top:0}
-.hym-card[role="tabpanel"]>:last-child{margin-bottom:0}
-.hym-card h2.hym-voucher-title{margin:18px 0 10px;font-size:17px}
-.hym-voucher-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
-.hym-voucher{display:flex;min-width:0;border:1px solid var(--line);border-radius:16px;background:#fff;overflow:hidden}
-.hym-voucher-stub{flex:0 0 88px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:10px 6px;border-right:2px dashed #f0c9a8;background:#fff3e6;color:#c2410c;text-align:center}
-.hym-voucher-stub strong{font-size:22px;font-weight:900;line-height:1.2}
-.hym-voucher-stub span{font-size:12px;font-weight:700}
-.hym-voucher-body{flex:1;min-width:0;padding:12px 14px}
-.hym-voucher-body h3{margin:0;font-size:17px}
-.hym-voucher-sub{margin:4px 0 0;font-size:13px;line-height:1.6;color:var(--muted)}
-.hym-voucher-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:8px 0;font-size:12px;color:var(--muted)}
-.hym-voucher-meta code{padding:3px 8px;border-radius:6px;background:#f2f4f7;color:#1f2430;font-size:13px;font-weight:750;overflow-wrap:anywhere;white-space:normal}
-.hym-voucher-cond{font-size:13px;color:var(--muted)}
-.hym-voucher-cond>summary{cursor:pointer;font-weight:700}
-.hym-voucher-cond ul{margin:6px 0 0;padding-left:18px;line-height:1.7}
-.hym-voucher-body form{margin:0}
-.front-body .container .hym-voucher-use{display:flex;align-items:center;justify-content:center;width:100%;min-height:42px;margin-top:10px;border:0;border-radius:10px;background:#B32424;color:#fff;font:inherit;font-size:15px;font-weight:750;text-decoration:none;cursor:pointer}
-.front-body .container .hym-voucher-use:hover{background:#8F1D1D;color:#fff}
-.hym-voucher-why{margin:10px 0 0;font-size:13px;font-weight:700;color:#b42318}
-@media(max-width:760px){.hym-voucher-list{grid-template-columns:minmax(0,1fr)}}
-.hym-voucher-scroll{max-height:660px;overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
-.hym-voucher-scroll>.hym-voucher-title:first-child{margin-top:0}

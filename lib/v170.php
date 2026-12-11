@@ -77,28 +77,8 @@ function ensure_v170_schema(): void {
 }
 
 function show_product_sales_count(): bool { return setting('show_product_sales_count','1')==='1'; }
-/** Vòng quay đang bật thì thay hẳn lật thẻ: hai game không bao giờ chạy cùng lúc. */
-function wheel_game_enabled(): bool
-{
-    return setting('mini_game_enabled', '0') === '1';
-}
-function flip_game_enabled(): bool
-{
-    return !wheel_game_enabled() && setting('minigame_enabled', '1') === '1';
-}
-/** Có game nào đang chạy không: dùng cho lượt chơi, ưu đãi rút thưởng, nút vào game. */
-function minigame_enabled(): bool
-{
-    return wheel_game_enabled() || flip_game_enabled();
-}
-/** Số ly cho 1 lượt: vòng quay lấy theo cấu hình admin, lật thẻ cố định 10 ly. */
-function game_cups_per_chance(): int
-{
-    if (!wheel_game_enabled()) {
-        return 10;
-    }
-    return max(1, min(100, (int)setting('mini_game_drinks_per_chance', '2')));
-}
+function minigame_enabled(): bool { return setting('minigame_enabled','1')==='1'; }
+function game_cups_per_chance(): int { return 10; }
 function game_chances_for_drink_qty(int $qty): int { return intdiv(max(0,$qty),game_cups_per_chance()); }
 /** Honor the saved quote; unsnapshotted legacy orders keep their original one-chance limit. */
 function game_saved_chance_count(int $qty,?int $expected): int {
@@ -245,7 +225,7 @@ function available_game_coupons(?string $token=null): array {
 /** Complete one play and optionally issue a one-time fixed drink discount coupon. */
 function complete_game_play(string $token): array {
     $result=['ok'=>false,'coupon_code'=>'','coupon_amount'=>0.0];
-    if(!flip_game_enabled() || !hym_reward_token_valid($token)||!hym_reward_wallet_accessible($token)) return $result;
+    if(!minigame_enabled() || !hym_reward_token_valid($token)||!hym_reward_wallet_accessible($token)) return $result;
     $pdo=db();
     if($pdo->inTransaction())return $result;
     try{

@@ -111,14 +111,13 @@ CREATE TABLE IF NOT EXISTS account_permissions (
 -- Mọi route nằm trong DB phải có trong danh sách này, route không khai báo sẽ bị từ chối với mọi chức vụ trừ owner.
 -- ---------------------------------------------------------------------------
 INSERT INTO permissions (guard, code, name_vi, name_en, name_zh, type, route_path, element_selector, sort_order) VALUES
-  ('admin', 'order.view',             'Xem và xử lý đơn hàng',        'View and handle orders',        '檢視與處理訂單',   'page', 'admin/index.php,admin/order.php,admin/api_new_orders.php,admin/push_subscription.php,admin/payment_export.php,mobile-admin/*.php', NULL, 10),
+  ('admin', 'order.view',             'Xem và xử lý đơn hàng',        'View and handle orders',        '檢視與處理訂單',   'page', 'admin/index.php,admin/order.php,admin/api_new_orders.php,admin/push_subscription.php,mobile-admin/*.php', NULL, 10),
   ('admin', 'product.manage',         'Quản lý đồ uống',              'Manage products',               '商品管理',         'page', 'admin/product*.php',          NULL, 110),
   ('admin', 'category.manage',        'Quản lý danh mục',             'Manage categories',             '分類管理',         'page', 'admin/categories.php',        NULL, 120),
   ('admin', 'topping.manage',         'Quản lý topping',              'Manage toppings',               '配料管理',         'page', 'admin/topping*.php',          NULL, 130),
   ('admin', 'combo.manage',           'Quản lý combo',                'Manage combos',                 '套餐管理',         'page', 'admin/combo*.php',            NULL, 140),
   ('admin', 'profile.manage',         'Quản lý đá và đường',          'Manage ice and sugar',          '甜度冰量管理',     'page', 'admin/profiles.php',          NULL, 150),
   ('admin', 'game.manage',            'Quản lý mini game',            'Manage mini game',              '小遊戲管理',       'page', 'admin/game.php',              NULL, 160),
-  ('admin', 'game_wheel.manage',      'Quản lý vòng quay may mắn',    'Manage prize wheel',            '幸運轉盤管理',     'page', 'admin/mini-game.php',         NULL, 165),
   ('admin', 'voucher.manage',         'Quản lý mã giảm giá',          'Manage vouchers',               '優惠碼管理',       'page', 'admin/vouchers.php',          NULL, 170),
   ('admin', 'banner.manage',          'Quản lý banner',               'Manage banners',                '首頁橫幅管理',     'page', 'admin/banners.php',           NULL, 180),
   ('admin', 'store.manage',           'Quản lý chi nhánh',            'Manage stores',                 '門市管理',         'page', 'admin/stores.php',            NULL, 210),

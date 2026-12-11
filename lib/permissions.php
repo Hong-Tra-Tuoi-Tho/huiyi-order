@@ -48,6 +48,21 @@ const HRP_EXEMPT_ROUTES = [
 ];
 
 /**
+ * Route mặc định của các trang hệ thống tự kiểm tra quyền thao tác ở bên trong, tính theo page: [guard => [mẫu route => mã page]].
+ * CHỈ dùng khi danh mục quyền (permissions.route_path) không có mẫu nào khớp, mẫu trong danh mục luôn thắng.
+ * Nhờ vậy các trang này không bị từ chối nhầm khi danh mục chưa khai báo quyền thao tác tương ứng
+ * (mặc định danh mục chỉ có quyền xem), và không phụ thuộc vào việc admin đã sửa route của page hay chưa.
+ *   admin/payment_export.php: tự kiểm tra admin_can('order.export') nên ở mức route chỉ cần có quyền xem đơn hàng.
+ *   mobile-admin/*.php: màn nhận đơn trên điện thoại, cùng quyền xem đơn hàng.
+ */
+const HRP_BUILTIN_ROUTES = [
+    'admin' => [
+        'admin/payment_export.php' => 'order.view',
+        'mobile-admin/*.php' => 'order.view',
+    ],
+];
+
+/**
  * Thư mục route thuộc về từng guard. Owner của guard này không được vào route của guard khác dù bypass RBAC.
  * Thêm guard mới thì thêm một dòng ở đây (và một nhánh trong hrp_account_exists()).
  */
@@ -447,7 +462,22 @@ function hrp_resolve_route(string $guard, mixed $path): array
         return ['status' => 'invalid'];
     }
     $routes = hrp_cache('routes:' . $guard, fn(): array => hrp_route_entries($guard));
-    return hrp_pick_route($routes, $normalized);
+    return hrp_pick_route_with_builtin($guard, $routes, $normalized);
+}
+
+/** Chọn quyền cho route: ưu tiên danh mục, nếu không có mẫu nào khớp thì thử bảng route mặc định (HRP_BUILTIN_ROUTES). */
+function hrp_pick_route_with_builtin(string $guard, array $routes, string $normalized): array
+{
+    $picked = hrp_pick_route($routes, $normalized);
+    if ($picked['status'] !== 'none') {
+        return $picked;
+    }
+
+    $builtin = [];
+    foreach (HRP_BUILTIN_ROUTES[$guard] ?? [] as $pattern => $code) {
+        $builtin[] = ['code' => $code, 'pattern' => $pattern];
+    }
+    return hrp_pick_route($builtin, $normalized);
 }
 
 /** Đường dẫn đã chuẩn hóa có nằm trong thư mục của guard này không. Guard lạ thì không. */
@@ -492,7 +522,7 @@ function hrp_route_decision(string $guard, int $accountId, mixed $path): array
     }
 
     $routes = hrp_cache('routes:' . $guard, fn(): array => hrp_route_entries($guard));
-    $picked = hrp_pick_route($routes, $normalized);
+    $picked = hrp_pick_route_with_builtin($guard, $routes, $normalized);
 
     if ($picked['status'] === 'none') {
         return ['allow' => false, 'reason' => 'no_route', 'permission' => null];

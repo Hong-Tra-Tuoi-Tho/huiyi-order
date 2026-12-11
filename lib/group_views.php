@@ -125,51 +125,6 @@ function hyg_room_step(array $r): int
   return $drinks >= 1 ? 3 : 2;
 }
 
-/**
- * Vòng quay của phòng nhóm đối với trưởng nhóm, tính giống giỏ cá nhân (chỉ để hiển thị, chưa ghi gì).
- * Trả ['ready' => bool, 'wheel' => dữ liệu cho minigame/wheel.php hoặc null, 'quote' => hms_quote()].
- */
-function hyg_room_wheel(array $r, array $cart, array $promotion, array $coupon, array $payment): array
-{
-  $result = ['ready' => false, 'wheel' => null, 'quote' => ['discount' => 0, 'prizes' => []]];
-  if (!wheel_game_enabled() || !hyg_host($r) || !empty($r['order_id']) || !in_array($r['status'], ['open', 'locked'], true)) {
-    return $result;
-  }
-  try {
-    require_once __DIR__ . '/mini_game_spin.php';
-    if (count(hms_pickable_segments()) < 2) {
-      return $result;
-    }
-    $member = hym_current_member();
-    $memberId = $member ? (int)$member['id'] : null;
-    $qty = promotion_game_qty($cart);
-    $chances = game_chances_for_drink_qty($qty);
-    $session = hms_find_session($memberId, hms_guest_token(), (string)$r['public_id']);
-    $played = hms_plays($session, $chances);
-    $result['ready'] = $chances > 0;
-    $result['wheel'] = [
-      'group' => (string)$r['public_id'],
-      'qty' => $qty,
-      'chances' => $chances,
-      'results' => $played,
-      'remaining' => max(0, $chances - count($played)),
-    ];
-    if ($chances > 0 && $promotion['mode'] === 'draw' && (float)($coupon['promo_discount'] ?? $coupon['discount']) <= 0) {
-      $result['quote'] = hms_quote(
-        $memberId,
-        hms_guest_token(),
-        (string)$r['public_id'],
-        $cart,
-        (int)round((float)$payment['subtotal']),
-        (int)round((float)$payment['total'])
-      );
-    }
-  } catch (Throwable $e) {
-    error_log('[group] wheel unavailable: ' . $e->getMessage());
-  }
-  return $result;
-}
-
 function hyg_render_room(array $r): string
 {
   $m = hyg_member($r);
@@ -189,8 +144,7 @@ function hyg_render_room(array $r): string
   $portions = 0;
   $hasInvalid = false;
   $approval = (int)($payment['protocol_version'] ?? 1) >= 2;
-  // Chỉ tiền của thành viên khác mới khóa việc mở lại; phần tự xác nhận của trưởng nhóm thì không.
-  $hasReports = hyg_room_has_payment_work(hyg_members_without_host($r, $paymentMembers));
+  $hasReports = !empty($payment['has_reports'] ?? $payment['has_paid']);
   $allConfirmed = !empty($payment['all_confirmed']);
   $hostCollect = ($payment['collection_mode'] ?? 'store') === 'host';
   $promotion = promotion_room_choice($r, $cart);
@@ -225,14 +179,8 @@ function hyg_render_room(array $r): string
     <?php if ($hostCollect): ?><div class="alert info"><?= e(htp('collected_hint')) ?></div><?php endif; ?>
     <?php if ($order && $host && function_exists('htp_render_customer')): ?><?= htp_render_customer($order) ?><?php endif; ?>
     <?php if ($status === 'expired'): ?><div class="alert danger"><?= e(gt('room_expired')) ?> <a class="hyg-text-btn" href="<?= e(base_url('group/')) ?>"><?= e(gt('create')) ?></a></div><?php endif; ?>
-    <?php if ($r['status'] === 'locked' && $hasReports): ?><p class="alert info"><?= e(gt('payment_recovery')) ?></p><?php endif; ?>
+    <?php if ($r['status'] === 'locked' && hyg_room_has_payment_work($paymentMembers)): ?><p class="alert info"><?= e(gt('payment_recovery')) ?></p><?php endif; ?>
     <?php if ($status === 'locked'): ?><div class="alert info"><?= e(gt(!empty($payment['legacy']) ? 'settlement_unavailable' : ($split ? 'waiting_split' : 'waiting'))) ?></div><?php endif; ?>
-    <?php
-    // Quà vòng quay: dùng cho khối ưu đãi ở cột trái và tổng tiền ở cột phải.
-    $roomWheel = hyg_room_wheel($r, $cart, $promotion, $coupon, $payment);
-    $wheelPrizes = $roomWheel['quote']['prizes'];
-    $wheelItems = $wheelPrizes ? hms_gift_items($roomWheel['quote']) : [];
-    ?>
     <div class="hyg-room-grid">
 
       <!-- Group left -->
@@ -298,84 +246,35 @@ function hyg_render_room(array $r): string
               ?>
               <?php foreach ($rows as $key => $row): $editable = $open && ($own || $host);
                 $invalid = !empty($row['_invalid']); ?>
-                <?php
-                $kind = $row['_selection']['kind'] ?? '';
-                $isComboRow = !empty($row['is_combo']);
-                $isChild = $kind === 'combo_drink';
-                $name = (string)($row['name'] ?? '');
-                $image = (string)($row['image'] ?? '');
-                $qty = (int)($row['qty'] ?? 0);
-                $canStep = $editable && !$invalid && !$isComboRow && !$isChild;
-                $editUrl = '';
-                if ($editable && $own && !$isComboRow && !$isChild) {
-                  $path = !empty($row['product_id']) ? 'product.php?id=' . $row['product_id'] : 'topping.php?id=' . ($row['standalone_topping_id'] ?? 0);
-                  $editUrl = base_url($path . '&group=' . $r['public_id'] . '&edit=' . $row['_item_id']);
-                }
-                $options = array_values(array_filter([
-                  !empty($row['cup_size']) ? 'Size ' . $row['cup_size'] : '',
-                  $row['ice'] ?? '',
-                  $row['sugar'] ?? '',
-                ]));
-                $toppingNames = implode('、', array_map(fn($x) => $x['display_name'] ?? $x['name'], $row['toppings'] ?? []));
-                if ($toppingNames !== '') $options[] = t('toppings') . ' · ' . $toppingNames;
-                ?>
-                <article class="hyg-item <?= $invalid ? 'is-invalid' : '' ?><?= $isChild ? ' is-combo-child' : '' ?>" data-item-id="<?= (int)$row['_item_id'] ?>">
-                  <?php /* Món sửa được: bấm ảnh mở popup sửa chi tiết (group-order.js); href chỉ dùng khi tắt JavaScript. */ ?>
-                  <<?= $editUrl !== '' ? 'a href="' . e($editUrl) . '" data-item-popup="' . e($name) . '" data-popup-close="' . e(gt('back_room')) . '" aria-label="' . e(gt('edit') . ' ' . $name) . '"' : 'span' ?> class="hyg-item-thumb">
-                    <?php if ($image !== ''): ?><img src="<?= e(base_url('uploads/' . $image)) ?>" alt="" loading="lazy"><?php endif; ?>
-                  </<?= $editUrl !== '' ? 'a' : 'span' ?>>
-
-                  <div class="hyg-item-info">
-                    <strong class="hyg-item-name"><?php if ($isComboRow): ?><span class="hyg-combo-badge"><?= e(hgc_t('badge')) ?></span> <?php endif; ?><?= e($name) ?></strong>
-                    <?php if ($isComboRow): ?>
-                      <?php $comboInfo = $comboState[(int)$row['_item_id']] ?? null; ?>
-                      <?php if ($comboInfo): ?><p class="hyg-options hyg-combo-progress<?= $comboInfo['complete'] ? ' is-complete' : '' ?>"><?= e(hgc_t('progress', ['picked' => $comboInfo['picked'], 'total' => $comboInfo['total_cups']])) ?></p><?php endif; ?>
-                    <?php elseif ($options): ?>
-                      <details class="hyg-item-opts">
-                        <summary>
-                          <span><?= e(implode(' • ', $options)) ?></span>
-                          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        </summary>
-                        <ul>
-                          <?php foreach ($options as $option): ?><li><?= e($option) ?></li><?php endforeach; ?>
-                        </ul>
-                      </details>
-                    <?php endif; ?>
-                    <?php if ($isChild): ?>
-                      <?php $parentCombo = $comboState[(int)($row['_selection']['combo_item'] ?? 0)] ?? null; ?>
-                      <p class="hyg-options hyg-combo-of"><?= e(hgc_t('combo_of', ['name' => $parentCombo['name'] ?? '', 'group' => $row['combo_group_name'] ?? ''])) ?></p>
-                    <?php endif; ?>
-                    <?php if ($invalid): ?><p class="hyg-item-error"><?= e(gt($row['_invalid'])) ?></p><?php endif; ?>
-                    <?php /* Nước thuộc combo: chỉ liệt kê, không hiện giá 0đ và không có nút xóa (xóa qua dòng combo). */ ?>
-                    <?php if (!$isChild): ?><b class="hyg-item-price"><?= e(currency()) ?><?= money(($row['unit_price'] ?? 0) * $qty) ?></b><?php endif; ?>
-                    <?php if ($editUrl !== '' && $invalid): ?><a class="hyg-item-edit" href="<?= e($editUrl) ?>" data-item-popup="<?= e($name) ?>" data-popup-close="<?= e(gt('back_room')) ?>"><?= e(gt('edit')) ?></a><?php endif; ?>
+                <article class="hyg-item <?= $invalid ? 'is-invalid' : '' ?><?= ($row['_selection']['kind'] ?? '') === 'combo_drink' ? ' is-combo-child' : '' ?>">
+                  <div class="hyg-item-head"><strong><?php if (!empty($row['is_combo'])): ?><span class="hyg-combo-badge"><?= e(hgc_t('badge')) ?></span> <?php endif; ?><?= e($row['name'] ?? '') ?></strong><span>× <?= (int)($row['qty'] ?? 0) ?></span></div>
+                  <?php if (!empty($row['is_combo'])): ?>
+                    <?php $comboInfo = $comboState[(int)$row['_item_id']] ?? null; ?>
+                    <?php if ($comboInfo): ?><p class="hyg-options hyg-combo-progress<?= $comboInfo['complete'] ? ' is-complete' : '' ?>"><?= e(hgc_t('progress', ['picked' => $comboInfo['picked'], 'total' => $comboInfo['total_cups']])) ?></p><?php endif; ?>
+                  <?php else: ?>
+                    <p class="hyg-options"><?= e(implode(' · ', array_filter([$row['cup_size'] ?? '', $row['ice'] ?? '', $row['sugar'] ?? '']))) ?></p>
+                  <?php endif; ?>
+                  <?php if (($row['_selection']['kind'] ?? '') === 'combo_drink'): ?>
+                    <?php $parentCombo = $comboState[(int)($row['_selection']['combo_item'] ?? 0)] ?? null; ?>
+                    <p class="hyg-options hyg-combo-of"><?= e(hgc_t('combo_of', ['name' => $parentCombo['name'] ?? '', 'group' => $row['combo_group_name'] ?? ''])) ?></p>
+                  <?php endif; ?>
+                  <?php if (!empty($row['toppings'])): ?><p class="hyg-options"><?= e(t('toppings')) ?> · <?= e(implode('、', array_map(fn($x) => $x['display_name'] ?? $x['name'], $row['toppings']))) ?></p><?php endif; ?>
+                  <?php if ($invalid): ?><p class="hyg-item-error"><?= e(gt($row['_invalid'])) ?></p><?php endif; ?>
+                  <?php /* Nước thuộc combo: chỉ liệt kê, không hiện giá 0đ và không có nút xóa (xóa qua dòng combo). */ ?>
+                  <?php if (($row['_selection']['kind'] ?? '') !== 'combo_drink'): ?>
+                  <div class="hyg-item-bottom"><b><?= e(currency()) ?><?= money(($row['unit_price'] ?? 0) * ($row['qty'] ?? 0)) ?></b><?php if ($editable): ?><div class="hyg-item-actions">
+                        <?php if ($own && empty($row['is_combo']) && ($row['_selection']['kind'] ?? '') !== 'combo_drink'): $path = !empty($row['product_id']) ? 'product.php?id=' . $row['product_id'] : 'topping.php?id=' . $row['standalone_topping_id']; ?><a class="btn small" href="<?= e(base_url($path . '&group=' . $r['public_id'] . '&edit=' . $row['_item_id'])) ?>"><?= e(gt('edit')) ?></a><?php endif; ?>
+                        <form method="post" action="<?= e(base_url('group/action.php')) ?>" data-confirm="<?= e(gt('remove_confirm')) ?>"><?= hyg_action_fields($r, 'remove') ?><input type="hidden" name="item_id" value="<?= $row['_item_id'] ?>"><input type="hidden" name="item_version" value="<?= $row['_item_version'] ?>"><button class="btn small danger" type="submit"><?= e(gt('remove')) ?></button></form>
+                      </div><?php endif; ?>
                   </div>
-
-                  <div class="hyg-item-side">
-                    <?php if ($canStep): ?>
-                      <form method="post" action="<?= e(base_url('group/action.php')) ?>" class="hyg-stepper"><?= hyg_action_fields($r, 'quantity') ?><input type="hidden" name="item_id" value="<?= $row['_item_id'] ?>"><input type="hidden" name="item_version" value="<?= $row['_item_version'] ?>">
-                        <button type="submit" class="hyg-stepper-btn" name="qty" value="<?= $qty - 1 ?>" aria-label="<?= e(t('quantity')) ?> −1"<?= $qty <= 1 ? ' disabled' : '' ?>>−</button>
-                        <span class="hyg-stepper-value"><?= $qty ?></span>
-                        <button type="submit" class="hyg-stepper-btn" name="qty" value="<?= $qty + 1 ?>" aria-label="<?= e(t('quantity')) ?> +1"<?= $qty >= order_qty_max() ? ' disabled' : '' ?>>+</button>
-                      </form>
-                    <?php else: ?>
-                      <span class="hyg-item-qty">× <?= $qty ?></span>
-                    <?php endif; ?>
-
-                    <?php if ($editable && !$isChild): ?>
-                      <form method="post" action="<?= e(base_url('group/action.php')) ?>" data-confirm="<?= e(gt('remove_confirm')) ?>"><?= hyg_action_fields($r, 'remove') ?><input type="hidden" name="item_id" value="<?= $row['_item_id'] ?>"><input type="hidden" name="item_version" value="<?= $row['_item_version'] ?>">
-                        <button type="submit" class="hyg-item-trash" aria-label="<?= e(gt('remove')) ?> <?= e($name) ?>">
-                          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13M10 11v5m4-5v5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        </button>
-                      </form>
-                    <?php endif; ?>
-                  </div>
+                  <?php endif; ?>
+                  <?php if ($editable && !$invalid && empty($row['is_combo']) && ($row['_selection']['kind'] ?? '') !== 'combo_drink'): ?><form method="post" action="<?= e(base_url('group/action.php')) ?>" class="hyg-qty-form"><?= hyg_action_fields($r, 'quantity') ?><input type="hidden" name="item_id" value="<?= $row['_item_id'] ?>"><input type="hidden" name="item_version" value="<?= $row['_item_version'] ?>"><label><?= e(t('quantity')) ?><input aria-label="<?= e(t('quantity')) ?> <?= e($row['name']) ?>" name="qty" type="number" inputmode="numeric" min="1" max="<?= order_qty_max() ?>" value="<?= (int)$row['qty'] ?>"></label><button class="btn small" type="submit"><?= e(gt('update_qty')) ?></button></form><?php endif; ?>
                 </article>
               <?php endforeach; ?>
 
 
-              <?php /* Phòng còn mở thì ẩn khối thanh toán; chỉ giữ lại nếu đã có tiền thu (cần nút hoàn tiền). */ ?>
-              <?php if (!$payment['legacy'] && (!$open || $retainedFunds > 0) && ($hasPayment || $isHost || $rows || $retainedFunds > 0)): ?><section class="hyg-member-payment" aria-label="<?= e(gt('payment_summary')) ?>">
+              <?php if ($rows): ?><div class="hyg-person-total"><small><?= e(gt('subtotal')) ?></small><b><?= e(currency()) ?><?= money($memberPayment['subtotal']) ?></b></div><?php endif; ?>
+              <?php if (!$payment['legacy'] && ($hasPayment || $isHost || $rows || ($memberPayment['net_received'] ?? 0) > 0)): ?><section class="hyg-member-payment" aria-label="<?= e(gt('payment_summary')) ?>">
                   <?php if ($isHost): ?><div class="hyg-totals-line"><span><?= e(gt('member_own_due')) ?></span><b><?= e(currency()) ?><?= money($payment['host_subtotal']) ?></b></div>
                     <div class="hyg-totals-line"><span><?= e(gt('host_advances')) ?></span><b><?= e(currency()) ?><?= money($payment['host_advance']) ?></b></div><?php if ($payment['host_discount'] > 0): ?><div class="hyg-totals-line"><span><?= e(gt('host_discount')) ?></span><b>−<?= e(currency()) ?><?= money($payment['host_discount']) ?></b></div><?php endif; ?><div class="hyg-person-total"><strong><?= e($hostCollect ? htp('contribution') : gt('host_due')) ?></strong><b><?= e(currency()) ?><?= money($payable) ?></b></div>
                   <?php elseif ($covered > 0): ?><p class="hyg-muted"><?= e(gt('covered_by_host', ['amount' => currency() . money($covered)])) ?></p>
@@ -477,7 +376,7 @@ function hyg_render_room(array $r): string
                         <dd><?= e(currency()) ?><?= money($memberPayment['refund_due']) ?></dd>
                       </div><?php endif; ?>
                   </dl><?php endif; ?>
-                <?php if ($host && !$isHost): ?><?= hyg_render_payment_controls($r, $memberPayment) ?><?php endif; ?>
+                <?php if ($host): ?><?= hyg_render_payment_controls($r, $memberPayment) ?><?php endif; ?>
                 </section><?php endif; ?>
               <?php if ($canRemove): ?><div class="hyg-member-manage">
                   <form method="post" action="<?= e(base_url('group/action.php')) ?>" data-confirm="<?= e(gt('remove_member_confirm', ['name' => $person['nickname']])) ?>"><?= hyg_action_fields($r, 'remove_member') ?><input type="hidden" name="member_id" value="<?= (int)$person['id'] ?>"><button class="btn danger block" type="submit"><?= e(gt('remove_member')) ?></button></form>
@@ -486,56 +385,8 @@ function hyg_render_room(array $r): string
             </div>
           </div><?php endforeach; ?>
 
-        <?php
-        // Nút hủy nhóm: không hỏi lý do, lịch sử ghi sẵn "Hủy nhóm" (server vẫn bắt buộc có lý do).
-        $cancelForm = '';
-        if (in_array($r['status'], ['open', 'locked'], true) && $host) {
-          ob_start();
-          ?>
-          <form action="<?= e(base_url('group/action.php')) ?>" method="post" class="hyg-cancel-form" data-confirm="<?= e(gt('cancel_confirm')) ?>">
-            <?= hyg_payment_action_fields($r, 'cancel') ?>
-            <input type="hidden" name="reason" value="<?= e(gt('cancel')) ?>">
-            <button class="btn danger block" type="submit"><?= e(gt('cancel')) ?></button>
-          </form>
-          <?php
-          $cancelForm = ob_get_clean();
-        }
-        ?>
-
-        <?php if ($open && $host): ?>
-          <?php // Mobile: ưu đãi, vòng quay và voucher nằm dưới danh sách món. Desktop: group-order.js chuyển sang cột tổng tiền. ?>
-          <div data-offers-home>
-            <div data-offers>
-          <?= promotion_selector($promotion, [
-            'group_public' => $r['public_id'],
-            'revision' => $r['revision'],
-            'host_discount_available' => $payment['host_obligation'] > 0,
-            'combo_only' => $hasCombo,
-            'voucher_summary' => $coupon,
-            'cart' => $cart,
-            'group_play' => $roomWheel['wheel'] !== null,
-          ]) ?>
-
-          <?php if (!$hasCombo && $drinks < hyg_min_lock_cups()): ?><small class="hyg-muted"><?= e(gt('min_cups')) ?></small><?php endif; ?>
-          <!-- Nút hủy nhóm đứng ngay sau mã giảm giá -->
-          <?= $cancelForm ?>
-            </div>
-          </div>
-        <?php endif; ?>
-
-        <?php if ($open): ?><div class="hyg-join-actions">
-            <div class="hyg-bar-info">
-              <p><?= e(gt('bar_ordered')) ?> <b><?= e(gt('bar_cups', ['n' => $drinks])) ?></b></p>
-              <p><?= e(gt('bar_subtotal')) ?> <b><?= e(currency()) ?><?= money($subtotal) ?></b></p>
-            </div>
-            <div class="hyg-bar-picks">
-              <?php if ($hasCombo): ?>
-                <a class="hyg-bar-pick" href="<?= e(base_url('group/combo.php?id=' . $r['public_id'])) ?>"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9Zm12 2h2a2.5 2.5 0 0 1 0 5h-2M8 3v3m4-3v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span><?= e(gt('bar_pick')) ?></span></a>
-                <a class="hyg-bar-more" href="<?= e(base_url('index.php?group=' . $r['public_id'])) ?>"><?= e(gt('choose_outside_combo')) ?></a>
-              <?php else: ?>
-                <a class="hyg-bar-pick" href="<?= e(base_url('index.php?group=' . $r['public_id'])) ?>"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9Zm12 2h2a2.5 2.5 0 0 1 0 5h-2M8 3v3m4-3v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span><?= e(gt('bar_pick')) ?></span></a>
-              <?php endif; ?>
-            </div>
+        <?php if ($open): ?><div class="hyg-join-actions<?= $drinks > 0 ? ' has-drinks' : '' ?>"><a class="btn primary hyg-act-secondary" href="<?= e(base_url('index.php?group=' . $r['public_id'])) ?>"><?= e(gt($hasCombo ? 'choose_outside_combo' : 'choose')) ?></a>
+            <?php if ($hasCombo): ?><a class="btn primary hyg-act-secondary" href="<?= e(base_url('group/combo.php?id=' . $r['public_id'])) ?>"><?= e(hgc_t('pick_drinks')) ?></a><?php endif; ?>
             <?php if ($host): ?>
               <?php
               // Ly tính mini-game = ly đã chọn + số ly combo còn phải chọn (combo chưa chọn nước vẫn sẽ đủ total_cups ly).
@@ -543,13 +394,12 @@ function hyg_render_room(array $r): string
               foreach ($comboState as $comboRow) $gameCups += max(0, (int)$comboRow['total_cups'] - (int)$comboRow['picked']);
               ?>
               <!-- Button chốt món: gửi form ưu đãi ở cột tổng tiền qua thuộc tính form -->
-              <button class="btn primary block" id="hyg-lock-btn" type="submit" form="group-promotion-selector" name="lock_after" value="1" <?= (minigame_enabled() && $gameCups >= intdiv(game_cups_per_chance() + 1, 2) && $gameCups < game_cups_per_chance()) ? hyg_lock_game_attrs((int)$gameCups, (string)$r['public_id']) : '' ?> <?= !$cart || $hasInvalid || ($hasCombo ? !$comboReady : $drinks < hyg_min_lock_cups()) ? 'disabled' : '' ?>>
-                <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3M9 3.5h6v3H9v-3Zm0 10 2.2 2.2L15.5 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                <span><?= e(gt('bar_lock')) ?></span>
+              <button class="btn primary block" id="hyg-lock-btn" type="submit" form="group-promotion-selector" name="lock_after" value="1" <?= (minigame_enabled() && $gameCups >= 5 && $gameCups <= 9) ? hyg_lock_game_attrs((int)$gameCups, (string)$r['public_id']) : '' ?> <?= !$cart || $hasInvalid || ($hasCombo ? !$comboReady : $drinks < hyg_min_lock_cups()) ? 'disabled' : '' ?>>
+                <?= e($drinks > 0 ? gt('lock_cups', ['n' => $drinks]) : gt('lock')) ?>
               </button>
               <?php // Gợi ý mua thêm cho đủ 10 ly chơi mini-game khi đang có 5-9 ly. ?>
-              <?php if (minigame_enabled() && $gameCups >= intdiv(game_cups_per_chance() + 1, 2) && $gameCups < game_cups_per_chance()): ?>
-                <p class="hyg-lock-upsell"><?= e(gt('lock_upsell', ['more' => game_cups_per_chance() - $gameCups, 'cups' => game_cups_per_chance()])) ?></p>
+              <?php if (minigame_enabled() && $gameCups >= 5 && $gameCups <= 9): ?>
+                <p class="hyg-lock-upsell"><?= e(gt('lock_upsell', ['more' => 10 - $gameCups])) ?></p>
               <?php endif; ?>
             <?php endif; ?>
             <?php if ($host && $hasCombo && !$comboReady): ?><small class="hyg-muted hgc-lock-hint"><?= e(hgc_t('lock_hint')) ?></small><?php endif; ?>
@@ -561,15 +411,36 @@ function hyg_render_room(array $r): string
       </div>
 
       <!-- Group right -->
-      <aside class="hyg-summary hyg-card">
-        <?php /* Đã bỏ khối tổng tiền (tên quán, tổng dự kiến, số người/ly, tạm tính, cách thanh toán, trưởng nhóm trả). */ ?>
+      <aside class="hyg-summary hyg-card"><span class="hyg-eyebrow">HỒNG TRÀ TUỔI THƠ</span>
+        <h2><?= e(gt($order ? 'final_total' : 'total')) ?></h2>
+        <div class="hyg-total"><?= e(currency()) ?><?= money($order ? $order['total_amount'] : $payment['total']) ?></div>
+        <p class="hyg-counts"><?= e(gt('people', ['n' => count($members)])) ?><?php if ($hasCombo): ?> · <?= e(hgc_t('combos_count', ['n' => $comboCount])) ?><?php endif; ?> · <?= e(gt('cups', ['n' => $drinks])) ?><?php if ($portions): ?><br><?= e(gt('portions', ['n' => $portions])) ?><?php endif; ?></p>
+        <div class="hyg-totals-line"><span><?= e(gt('subtotal')) ?></span><b><?= e(currency()) ?><?= money($subtotal) ?></b></div>
+        <?php $shownDiscount = $order ? (float)$order['discount_amount'] : (float)$payment['discount']; ?>
+        <?php if ($shownDiscount > 0): ?><div class="hyg-totals-line"><span><?= e(gt('discount')) ?></span><b>−<?= e(currency()) ?><?= money($shownDiscount) ?></b></div><?php endif; ?>
+        <div class="hyg-totals-line"><span><?= e(gt('checkout_mode')) ?></span><b><?= e(gt($split ? 'checkout_split' : 'checkout_together')) ?></b></div>
+        <?php if (!$payment['legacy']): ?><div class="hyg-totals-line"><span><?= e(gt('host_advances')) ?></span><b><?= e(currency()) ?><?= money($payment['host_advance']) ?></b></div>
+          <div class="hyg-totals-line hyg-host-due"><span><?= e($hostCollect ? htp('contribution') : gt('host_due')) ?></span><b><?= e(currency()) ?><?= money($payment['host_due']) ?></b></div><?php endif; ?>
         <?php if ($approval && $payment['frozen']): ?><div class="hyg-payment-progress" role="status"><strong><?= e(gt('payment_confirmation_progress', ['confirmed' => (int)($payment['confirmed_payers'] ?? 0), 'required' => (int)($payment['required_payers'] ?? 0)])) ?></strong>
             <p class="hyg-muted"><?= e(gt(!$cart ? 'empty_room' : ($allConfirmed ? 'payments_all_confirmed' : 'payments_unconfirmed'))) ?></p>
           </div><?php endif; ?>
         <?= promotion_summary($promotion) ?>
         <?php if ($status === 'locked'): ?><p class="hyg-muted"><?= e(pt('frozen')) ?></p><?php endif; ?>
 
-        <?php if ($open && $host): ?><div data-offers-desk></div><?php endif; ?>
+        <?php if ($open && $host): ?>
+
+          <!-- close-test-Hai | Cách thanh toán -->
+
+          <!-- <form class="hyg-payment-form hyg-checkout-mode-form" action="<?= e(base_url('group/action.php')) ?>" method="post"><?= hyg_action_fields($r, 'checkout_mode') ?><label><?= e(gt('checkout_mode')) ?><select name="checkout_mode">
+                <option value="together" <?= !$split ? 'selected' : '' ?>><?= e(gt('checkout_together')) ?></option>
+                <option value="split" <?= $split ? 'selected' : '' ?>><?= e(gt('checkout_split')) ?></option>
+              </select></label><button class="btn" type="submit"><?= e(gt('apply')) ?></button><small><?= e(gt($split ? 'split_hint' : 'together_hint')) ?></small><small><?= e(gt('checkout_mode_hint')) ?></small>
+          </form> -->
+
+          <?= promotion_selector($promotion, ['group_public' => $r['public_id'], 'revision' => $r['revision'], 'host_discount_available' => $payment['host_obligation'] > 0, 'combo_only' => $hasCombo]) ?>
+
+          <?php if (!$hasCombo && $drinks < hyg_min_lock_cups()): ?><small class="hyg-muted"><?= e(gt('min_cups')) ?></small><?php endif; ?>
+        <?php endif; ?>
 
         <?php if ($status === 'locked' && $host): ?><?php if (!$payment['legacy']): ?>
         <?php if (!empty($payment['can_checkout']) && $cart && !$hasInvalid): ?>
@@ -597,8 +468,10 @@ function hyg_render_room(array $r): string
           </form> -->
         <?php endif; ?>
 
-        <?php // Nhóm đã khóa (không còn khối ưu đãi) thì nút hủy nằm ở cột này. ?>
-        <?php if (!($open && $host)): ?><?= $cancelForm ?><?php endif; ?>
+        <?php if (in_array($r['status'], ['open', 'locked'], true) && $host): ?>
+          <form action="<?= e(base_url('group/action.php')) ?>" method="post" class="hyg-payment-form" data-confirm="<?= e(gt('cancel_confirm')) ?>"><?= hyg_payment_action_fields($r, 'cancel') ?><?php if ($r['status'] === 'locked'): ?>
+            <p class="hyg-muted"><?= e(gt('payment_cancel_hint')) ?></p><?php endif; ?><label><?= e(gt('payment_reason')) ?><input name="reason" required minlength="3" maxlength="240"></label><button class="btn danger block" type="submit"><?= e(gt('cancel')) ?></button>
+          </form><?php endif; ?>
       </aside>
     </div>
     <?= hyg_render_payment_history(hyg_payment_events($r, $host ? null : (int)$m['id'])) ?>
