@@ -34,8 +34,8 @@ $summarize = function () use ($groupId, &$cart): array {
 
 $codes = voucher_session_codes();
 
-if (($_POST['action'] ?? 'apply') === 'remove') {
-    // Bấm "Bỏ mã" ở một mã thì gửi remove_code; không có thì bỏ hết.
+if (($_POST['action'] ?? 'apply') === 'remove' || isset($_POST['remove_code'])) {
+    // Bấm lại ô "Áp dụng" của mã đang dùng thì gửi remove_code; không có thì bỏ hết.
     $removeCode = voucher_normalize_code($_POST['remove_code'] ?? '');
     if ($removeCode === '') {
         voucher_clear_session();
@@ -43,7 +43,6 @@ if (($_POST['action'] ?? 'apply') === 'remove') {
         voucher_session_set_codes(array_filter($codes, fn($code) => $code !== $removeCode));
         voucher_picks_clear($removeCode);
     }
-    $_SESSION['coupon_message'] = 'Đã bỏ mã giảm giá.';
     redirect($backUrl);
 }
 
@@ -90,9 +89,4 @@ if ($entry === null || !$entry['ok']) {
     redirect($backUrl);
 }
 
-if ((int)$entry['discount'] > 0) {
-    $_SESSION['coupon_message'] = 'Đã áp dụng mã ' . $code . ': giảm ' . currency() . money($entry['discount']) . '.';
-} else {
-    $_SESSION['coupon_message'] = 'Đã áp dụng mã ' . $code . '.' . (!empty($entry['pending']) ? ' Hãy chọn quà tặng bên dưới.' : ' Bạn được tặng quà kèm đơn hàng.');
-}
 redirect($backUrl);
