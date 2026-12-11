@@ -308,8 +308,6 @@ front_header(t('order_info'));
     <form method="post" action="<?= e(base_url('actions/submit_order.php')) ?>" class="checkout-form" id="checkoutForm" data-checkout-form data-game-remaining="<?= $gameRemaining ?>" data-submitting-label="<?= e(htp_ux('submitting')) ?>">
       <?= csrf_field() ?>
       <input type="hidden" name="checkout_token" value="<?= e($checkoutToken) ?>">
-      <?php // Phiên quay đang được tính vào giá hiển thị, để lúc gửi đơn biết quà đã hết hạn hay chưa. ?>
-      <?php if ($wheelQuote['prizes']): ?><input type="hidden" name="wheel_session" value="<?= e($wheelQuote['session']['id']) ?>"><?php endif; ?>
       <?php if (!$groupCheckout): ?><input type="hidden" name="promotion_signature" value="<?= e(promotion_quote_signature($cart)) ?>"><?php endif; ?>
       <?php if ($groupCheckout): ?><input type="hidden" name="group_id" value="<?= e($groupCheckout['room']['public_id']) ?>"><input type="hidden" name="group_revision" value="<?= (int)$groupCheckout['room']['revision'] ?>"><input type="hidden" name="group_signature" value="<?= e($groupCheckout['room']['lock_signature']) ?>"><?php endif; ?>
       <label><?= e(t('customer_name')) ?><input name="customer_name" value="<?= e($values['customer_name']) ?>" required maxlength="100" autocomplete="name" <?= hcq_field_attrs($fieldErrors, 'customer_name') ?>><?= hcq_field_error($fieldErrors, 'customer_name') ?></label>

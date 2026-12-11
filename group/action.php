@@ -56,8 +56,7 @@ try {
             $r = hyg_checkout($id);
             // dd('checkout', $r);
             if (!$r['already']) $_SESSION['hcgs_allow_open'] = $r['room']['public_id'];
-            // #spin: trang đặt hàng tự mở popup Mini-game nếu đơn còn lượt chơi, giống giỏ cá nhân.
-            header('Location: ' . base_url('checkout.php?group=' . rawurlencode($r['room']['public_id']) . '#spin'), true, 303);
+            header('Location: ' . base_url('checkout.php?group=' . rawurlencode($r['room']['public_id'])), true, 303);
             exit;
         }
         // Nhóm combo: chủ nhóm thêm combo (index.php?group=...), thành viên chọn nước (group/combo.php).
@@ -122,7 +121,7 @@ try {
             }
             if (!empty($quote['payment']['can_checkout']) && !empty($quote['cart']) && !$hasInvalid) {
                 $_SESSION['hcgs_allow_open'] = $r['public_id'];
-                header('Location: ' . base_url('checkout.php?group=' . rawurlencode($r['public_id']) . '#spin'), true, 303);
+                header('Location: ' . base_url('checkout.php?group=' . rawurlencode($r['public_id'])), true, 303);
                 exit;
             }
         }
@@ -137,7 +136,7 @@ try {
             }
             if (!empty($quote['payment']['can_checkout']) && !empty($quote['cart']) && !$hasInvalid) {
                 $_SESSION['hcgs_allow_open'] = $r['public_id'];
-                header('Location: ' . base_url('checkout.php?group=' . rawurlencode($r['public_id']) . '#spin'), true, 303);
+                header('Location: ' . base_url('checkout.php?group=' . rawurlencode($r['public_id'])), true, 303);
                 exit;
             }
         }
