@@ -44,14 +44,6 @@ if(!$invoice)$companyName=$taxId=$companyAddress=$companyRepresentative=$company
 $walletToken=customer_game_wallet_token(true);
 $orderMember=hym_current_member();
 $orderMemberId=$orderMember?(int)$orderMember['id']:null;
-// Quà vòng quay hết hạn trong lúc khách ở trang đặt hàng: không lưu đơn với giá khác giá khách đang thấy.
-$shownWheelSession=$_POST['wheel_session']??'';
-if($shownWheelSession!==''&&wheel_game_enabled()){
-    $wheelSessionNow=hms_find_session($orderMemberId,hms_guest_token(),$groupId);
-    if(($wheelSessionNow['id']??'')!==$shownWheelSession){
-        hcq_fail($checkoutContext,$groupId,hms_expired_text());
-    }
-}
 if($groupId===''){
     $given=$_POST['promotion_signature']??null;
     $choice=promotion_cart_choice($cart);
