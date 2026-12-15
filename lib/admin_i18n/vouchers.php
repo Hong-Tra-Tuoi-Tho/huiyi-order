@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'Lỗi hệ thống khi lưu' => ['System error while saving', '儲存時發生系統錯誤'],
     'Không tìm thấy mã này, có thể đã bị xóa.' => ['Code not found, it may have been deleted.', '找不到此代碼，可能已被刪除。'],
     'Đã tạo mã #%s.' => ['Code #%s created.', '已建立代碼 #%s。'],
     'Đã phát cho %s tài khoản.' => ['Granted to %s accounts.', '已發放給 %s 個帳號。'],

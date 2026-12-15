@@ -95,6 +95,10 @@ if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } catch (InvalidArgumentException $exception) {
         $error = voucher_admin_error_text($exception->getMessage());
+    } catch (Throwable $exception) {
+        // Lỗi DB / lỗi bất ngờ: ghi log và báo ngay trên trang (trang chỉ admin xem) thay vì trắng trang 500.
+        error_log('admin/vouchers.php: ' . $exception->getMessage());
+        $error = atr('Lỗi hệ thống khi lưu') . ': ' . $exception->getMessage();
     }
 }
 
