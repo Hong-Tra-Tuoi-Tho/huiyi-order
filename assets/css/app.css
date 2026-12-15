@@ -7013,3 +7013,20 @@ body.front-body {
   padding-left: 10px;
   border-left: 3px solid #ffc21a;
 }
+
+/* Giá món có mã giảm theo ly tự áp: giá gốc gạch ngang ở trên, giá sau giảm nổi bật ở dưới. */
+.price-old {
+  display: block;
+  color: #8a8f98;
+  font-weight: 500;
+  font-size: 0.65em;
+  line-height: 1.2;
+  text-decoration: line-through;
+}
+.price-sale {
+  display: block;
+  color: #ff3636;
+  font-weight: 800;
+  font-size: 1.2em;
+  line-height: 1.2;
+}

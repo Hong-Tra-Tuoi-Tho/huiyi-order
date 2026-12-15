@@ -121,7 +121,7 @@ $rewardKinds = voucher_reward_kinds();
 $typeUi = [
     'percent' => ['label' => atr('Phần trăm giảm'), 'unit' => '%'],
     'fixed' => ['label' => atr('Giá trị'), 'unit' => currency()],
-    'discount_item' => ['label' => atr('Giá trị'), 'unit' => currency()],
+    'discount_item' => ['label' => atr('Số tiền giảm mỗi ly'), 'unit' => currency()],
     'combo_price' => ['label' => atr('Giá cố định cho cả nhóm'), 'unit' => currency()],
     'freeship' => ['label' => atr('Giá trị'), 'unit' => currency()],
 ];
@@ -386,6 +386,25 @@ admin_header(atr('Mã giảm giá'));
                     </div>
 
                     <div class="v-warn" id="v-warn" role="note" hidden><?= e(atr('⚠ Chưa được hỗ trợ tại checkout')) ?></div>
+
+                    <div class="v-item" data-types="discount_item">
+                        <label class="v-f"><span class="v-label-text"><?= e(atr('Món áp dụng')) ?><?= $req ?></span>
+                            <select name="item_product_ids[]" multiple size="6" data-placeholder="<?= e(atr('Tìm và chọn món...')) ?>">
+                                <?php foreach ($options['products'] as $p): ?>
+                                    <option value="<?= (int)$p['id'] ?>" <?= in_array((string)$p['id'], (array)($old['item_product_ids'] ?? []), true) ? 'selected' : '' ?>><?= e($p['name']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </label>
+                        <label class="v-check">
+                            <input type="checkbox" name="auto_apply" value="1" <?= ($old === [] || !empty($old['auto_apply'])) ? 'checked' : '' ?>>
+                            <?= e(atr('Tự động áp dụng khi giỏ có món này')) ?>
+                        </label>
+                        <label class="v-check">
+                            <input type="checkbox" name="with_promo" value="1" <?= ($old === [] || !empty($old['with_promo'])) ? 'checked' : '' ?>>
+                            <?= e(atr('Dùng chung với khuyến mãi khác (Mua 4 tặng 1, mini-game)')) ?>
+                        </label>
+                        <p class="field-hint"><?= e(atr('Chỉ giảm trên giá ly, không giảm topping và ly trong combo. Chưa áp dụng cho đơn nhóm.')) ?></p>
+                    </div>
 
                     <label class="v-f" data-types="combo_price"><?= e(atr('Món áp dụng')) ?>
                         <select name="product_ids[]" multiple size="6" data-placeholder="<?= e(atr('Tìm và chọn món...')) ?>">
@@ -1027,6 +1046,7 @@ admin_header(atr('Mã giảm giá'));
     .v-card-title .v-svg, .v-modal-icon { color: #c62832; }
     .v-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
     .v-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; align-items: start; }
+    .v-item { display: grid; gap: 10px; }
     .v-divider { border: 0; border-top: 1px solid #eceef2; margin: 4px 0; }
 
     /* Hộp thoại */

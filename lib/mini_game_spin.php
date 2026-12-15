@@ -400,6 +400,10 @@ function hms_issue_child_locked(int $templateId, ?int $memberId, string $walletT
         $template['min_order'],
         $template['stackable'],
     ]);
+    // Cấu hình "Giảm theo món" của mã mẫu chép sang mã con.
+    db()->prepare('UPDATE vouchers c JOIN vouchers p ON p.id = c.parent_id
+        SET c.product_ids = p.product_ids, c.auto_apply = p.auto_apply, c.with_promo = p.with_promo
+        WHERE c.code = ?')->execute([$code]);
     $childId = (int)db()->lastInsertId();
     $st = db()->prepare('SELECT kind, qty, config FROM voucher_rewards WHERE voucher_id = ? ORDER BY id');
     $st->execute([$templateId]);

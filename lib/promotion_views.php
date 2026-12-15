@@ -138,6 +138,10 @@ function promotion_effective_mode(string $mode, int $qty, bool $hostDiscount = t
 function promotion_cart_autoselect(array $cart): void
 {
   $saved = promotion_cart_mode();
+  // Mã độc quyền đang chạy thì không tự chọn ưu đãi, giữ nguyên lựa chọn đã lưu.
+  if (function_exists('voucher_exclusive_codes') && voucher_exclusive_codes($cart) !== []) {
+    return;
+  }
   if (!$cart || $saved === 'reward') {
     return;
   }
@@ -188,7 +192,12 @@ function promotion_selector(array $choice, array $options = []): string
     $mode = ($draw && $buy10) ? 'draw' : 'none';
   }
 
-  if (!$comboOnly) {
+  // Giỏ cá nhân có mã không dùng chung khuyến mãi: khóa mọi dòng ưu đãi.
+  $exclusive = $group === '' && function_exists('voucher_exclusive_codes') ? voucher_exclusive_codes() : [];
+
+  if ($exclusive !== []) {
+    $mode = 'none';
+  } elseif (!$comboOnly) {
     $mode = promotion_effective_mode($mode, (int)$totalQuantity, (bool)$hostDiscount);
   }
   ?>
@@ -201,6 +210,11 @@ function promotion_selector(array $choice, array $options = []): string
   }
   if ($comboOnly || $draw) {
     $rows['draw'] = ['label' => pt('draw_row'), 'need' => game_cups_per_chance(), 'disabled' => !$draw || !$buy10];
+  }
+  if ($exclusive !== []) {
+    foreach ($rows as $value => $row) {
+      $rows[$value]['disabled'] = true;
+    }
   }
   ?>
 
@@ -272,6 +286,7 @@ function promotion_selector(array $choice, array $options = []): string
         <?php endforeach; ?>
       </fieldset>
 
+      <?php if ($exclusive !== []): ?><p class="promotion-help" role="status"><?= e(voucher_error_text('voucher_exclusive_active') . ' (' . implode(', ', $exclusive) . ')') ?></p><?php endif; ?>
       <?php if (!$hostDiscount): ?><p class="promotion-help"><?= e(pt('host_discount_note')) ?></p><?php endif; ?>
       <?php // close-test-Hai | Bỏ nút "Áp dụng ưu đãi" ở đơn nhóm: chỉ chọn radio, nút "Chốt món" gửi kèm lựa chọn
       /*
