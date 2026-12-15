@@ -213,7 +213,13 @@ function voucher_schema_upgrade(): void
     try {
         $clause = $pdo->query("SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = 'chk_voucher_percent'")->fetchColumn();
         if (is_string($clause) && str_contains($clause, 'discount_item')) {
-            $pdo->exec("ALTER TABLE vouchers DROP CHECK chk_voucher_percent, ADD CONSTRAINT chk_voucher_percent CHECK (type <> 'percent' OR value BETWEEN 1 AND 100)");
+            try {
+                $pdo->exec("ALTER TABLE vouchers DROP CHECK chk_voucher_percent, ADD CONSTRAINT chk_voucher_percent CHECK (type <> 'percent' OR value BETWEEN 1 AND 100)");
+            } catch (Throwable $e) {
+                // MariaDB gọi là DROP CONSTRAINT.
+                $pdo->exec("ALTER TABLE vouchers DROP CONSTRAINT chk_voucher_percent");
+                $pdo->exec("ALTER TABLE vouchers ADD CONSTRAINT chk_voucher_percent CHECK (type <> 'percent' OR value BETWEEN 1 AND 100)");
+            }
         }
     } catch (Throwable $e) {
         error_log('voucher_schema_upgrade percent: ' . $e->getMessage());
