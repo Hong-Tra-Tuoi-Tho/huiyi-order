@@ -18,7 +18,7 @@ $cart = $_SESSION['cart'] ?? [];
 // Vòng quay mở được ngay ở giỏ: đủ số ly thì dựng sẵn popup, nút "Chơi ngay" lưu ưu đãi rồi mở.
 $wheelReady = false;
 $wheel = null;
-if ($cart && ($_GET['tab'] ?? '') !== 'group' && wheel_game_enabled()) {
+if ($cart && ($_GET['tab'] ?? '') !== 'group' && wheel_game_enabled() && !(function_exists('voucher_exclusive_codes') && voucher_exclusive_codes() !== [])) {
   require_once __DIR__ . '/lib/mini_game_spin.php';
   try {
     hms_schema();

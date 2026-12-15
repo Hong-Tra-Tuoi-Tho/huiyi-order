@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS voucher_type (
 INSERT IGNORE INTO voucher_type (type_key, label_vi, label_en, label_zh, group_key, description, status) VALUES
   ('percent',       'Giảm theo %',                 'Percent discount',              '百分比折扣',   'discount', 'Giảm theo phần trăm tạm tính, có thể đặt mức giảm tối đa.', 'active'),
   ('fixed',         'Giảm số tiền cố định',        'Fixed amount discount',         '固定金額折扣', 'discount', 'Giảm thẳng một số tiền.', 'active'),
-  ('discount_item', 'Giảm theo món / danh mục',    'Discount on items / categories', '指定品項／分類折扣', 'discount', 'Chỉ giảm cho món hoặc danh mục được chọn.', 'pending'),
+  ('discount_item', 'Giảm theo món / danh mục',    'Discount on items / categories', '指定品項／分類折扣', 'discount', 'Chỉ giảm cho món hoặc danh mục được chọn.', 'active'),
   ('combo_price',   'Đồng giá nhóm món',           'Group flat price',              '組合均一價',   'discount', 'Mua đủ số món trong nhóm thì trả một giá cố định.', 'pending'),
   ('buy_x_get_y',   'Mua X tặng Y',                'Buy X get Y',                   '買 X 送 Y',    'gift',     'Mua đủ X ly thì nhận phần thưởng.', 'active'),
   ('gift',          'Tặng quà (đơn đạt tối thiểu)', 'Gift (minimum order)',         '贈品（滿額）', 'gift',     'Đơn đạt mức tối thiểu thì nhận phần thưởng.', 'active'),
@@ -50,6 +50,9 @@ CREATE TABLE IF NOT EXISTS vouchers (
   per_user_limit INT UNSIGNED NOT NULL DEFAULT 1,      -- mỗi khách được dùng tối đa mấy lần
   audience       ENUM('all','login','assigned') NOT NULL DEFAULT 'all', -- all: ai cũng dùng; login: phải đăng nhập; assigned: chỉ khách được tặng
   stackable      TINYINT(1) NOT NULL DEFAULT 1,        -- 1: dùng chung được với mã song song khác (tối đa 3 mã / đơn); 0: chỉ dùng một mình
+  product_ids    TEXT NULL,                            -- chỉ discount_item: JSON id các món nước được giảm
+  auto_apply     TINYINT(1) NOT NULL DEFAULT 0,        -- chỉ discount_item: giỏ có món thì tự áp mã (giỏ cá nhân)
+  with_promo     TINYINT(1) NOT NULL DEFAULT 1,        -- chỉ discount_item: 1 = dùng chung với Mua 4 tặng 1 / mini-game
   grant_match    ENUM('all','any') NULL,               -- mã phát theo điều kiện: khớp tất cả hay một trong các điều kiện (NULL = không phát theo điều kiện)
   grant_mode     ENUM('once','auto') NULL,             -- once: phát một lần lúc lưu | auto: phát tiếp cho tài khoản mới khớp
   start_at       DATETIME NOT NULL,                    -- bắt đầu hiệu lực

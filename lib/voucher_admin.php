@@ -282,7 +282,14 @@ function voucher_admin_summary(array $v, array $rewards = []): string
         case 'fixed':
             return number_format($value);
         case 'discount_item':
-            return atr('Giảm %s mỗi ly', number_format($value));
+            $text = atr('Giảm %s mỗi ly', number_format($value)) . ': ' . voucher_item_names($v);
+            if (!empty($v['auto_apply'])) {
+                $text .= ' · ' . atr('Tự động áp dụng');
+            }
+            if (!(int)($v['with_promo'] ?? 1)) {
+                $text .= ' · ' . atr('Không chung khuyến mãi');
+            }
+            return $text;
         case 'combo_price':
             return atr('? món đồng giá %s', number_format($value));
         case 'buy_x_get_y':
@@ -368,6 +375,21 @@ function voucher_admin_create(array $post): int
 
     $buyQty = voucher_admin_buy_qty($type, $post);
 
+    // Giảm theo món: danh sách món + hai công tắc. Loại khác giữ mặc định.
+    $productIds = null;
+    $autoApply = 0;
+    $withPromo = 1;
+    if ($type === 'discount_item') {
+        $ids = voucher_admin_existing_ids('products', voucher_admin_ids($post['item_product_ids'] ?? []));
+        if ($ids === []) {
+            throw new InvalidArgumentException('voucher_admin_need_item');
+        }
+        $productIds = json_encode($ids);
+        $autoApply = !empty($post['auto_apply']) ? 1 : 0;
+        $withPromo = !empty($post['with_promo']) ? 1 : 0;
+    }
+    $itemConfig = [$productIds, $autoApply, $withPromo];
+
     // Mô tả mã vi / en / zh: không bắt buộc, để trống lưu NULL.
     $descriptions = [];
     foreach (['vi', 'en', 'zh'] as $descriptionLang) {
@@ -382,12 +404,14 @@ function voucher_admin_create(array $post): int
     $sql = 'INSERT INTO vouchers (code, type, value, max_discount, buy_qty, min_order, total_quota, per_user_limit, audience, stackable, start_at, end_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
     try {
         // Voucher, phần thưởng, điều kiện phát và đợt phát mã đầu tiên ghi cùng một transaction.
-        return voucher_in_transaction(function () use ($sql, $code, $type, $value, $maxDiscount, $buyQty, $minOrder, $totalQuota, $perUser, $audience, $stackable, $grant, $startAt, $endAt, $status, $rewards, $descriptions) {
+        return voucher_in_transaction(function () use ($sql, $code, $type, $value, $maxDiscount, $buyQty, $minOrder, $totalQuota, $perUser, $audience, $stackable, $grant, $startAt, $endAt, $status, $rewards, $descriptions, $itemConfig) {
             $pdo = db();
             $pdo->prepare($sql)->execute([$code, $type, $value, $maxDiscount, $buyQty, $minOrder, $totalQuota, $perUser, $audience, $stackable, $startAt, $endAt, $status]);
             $voucherId = (int)$pdo->lastInsertId();
             $pdo->prepare('UPDATE vouchers SET description_vi = ?, description_en = ?, description_zh = ? WHERE id = ?')
                 ->execute([...$descriptions, $voucherId]);
+            $pdo->prepare('UPDATE vouchers SET product_ids = ?, auto_apply = ?, with_promo = ? WHERE id = ?')
+                ->execute([...$itemConfig, $voucherId]);
             $insert = $pdo->prepare('INSERT INTO voucher_rewards (voucher_id, kind, qty, config) VALUES (?, ?, ?, ?)');
             foreach ($rewards as $reward) {
                 $json = $reward['config'] === [] ? null : json_encode($reward['config'], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
@@ -718,6 +742,7 @@ function voucher_admin_error_text(string $code): string
         'voucher_admin_reward_voucher' => atr('Hãy chọn một voucher có sẵn để tặng.'),
         'voucher_admin_pickup' => atr('Quà nhận tại quán cần có tên (tối đa 120 ký tự), ghi chú tối đa 255 ký tự, mã đối tác tối đa 80 ký tự.'),
         'voucher_admin_gift_mode' =>atr('Hãy chọn cách tặng: cố định hoặc để khách chọn.'),
+        'voucher_admin_need_item' => atr('Hãy chọn ít nhất một món nước được giảm.'),
         'voucher_admin_need_product' => atr('Hãy chọn ít nhất một món nước để tặng.'),
         'voucher_admin_need_topping' => atr('Hãy chọn ít nhất một topping để tặng.'),
         'voucher_admin_need_scope' => atr('Hãy chọn ít nhất một món hoặc một danh mục để áp dụng.'),

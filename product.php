@@ -46,13 +46,13 @@ front_header($pn);
     <div class="detail-body">
         <span class="eyebrow"><?= e($category) ?></span>
         <h1><?= e($pn) ?></h1>
-        <div class="price" data-dynamic-price data-currency="<?= e(currency()) ?>"><?php if ($sizes): ?><?= e($chosen['cup_size'] ?? 'L') ?> · <?= e(currency()) ?><?= money($initialPrice) ?><?php else: ?><?= e(currency()) ?><?= money($initialPrice) ?><?php endif; ?></div>
+        <div class="price" data-dynamic-price data-currency="<?= e(currency()) ?>" data-off="<?= (int) (voucher_item_price_map()[$id] ?? 0) ?>"><?php if ($sizes): ?><?= e($chosen['cup_size'] ?? 'L') ?> · <?= voucher_item_price_html($id, (float) $initialPrice) ?><?php else: ?><?= voucher_item_price_html($id, (float) $initialPrice) ?><?php endif; ?></div>
         <?php if (show_product_sales_count()): ?><div class="sold-count detail-sold-count"><?= e(t('sold_cups', ['qty' => number_format($soldQty)])) ?></div><?php endif; ?>
         <form action="<?= e(base_url('actions/add_to_cart.php')) ?>" method="post" class="option-form" id="customize"><?= csrf_field() ?><?= hyg_form_fields($groupContext, $groupEdit) ?><input type="hidden" name="product_id" value="<?= $p['id'] ?>">
             <?php if ($sizes): ?><div class="option-group size-option-group">
                     <h3><?= e(t('choose_size')) ?></h3>
                     <div class="choice-grid size-choice-grid">
-                        <?php foreach ($sizes as $size => $price): ?><label class="choice size-choice"><input type="radio" name="cup_size" value="<?= e($size) ?>" data-price="<?= e((string)$price) ?>" <?= $size === ($chosen['cup_size'] ?? 'L') ? 'checked' : '' ?>><span><b><?= e($size) ?></b><em><?= e(currency()) ?><?= money($price) ?></em></span></label><?php endforeach; ?>
+                        <?php foreach ($sizes as $size => $price): ?><label class="choice size-choice"><input type="radio" name="cup_size" value="<?= e($size) ?>" data-price="<?= e((string)$price) ?>" <?= $size === ($chosen['cup_size'] ?? 'L') ? 'checked' : '' ?>><span><b><?= e($size) ?></b><em><?= voucher_item_price_html($id, (float) $price) ?></em></span></label><?php endforeach; ?>
                     </div>
                 </div><?php endif; ?>
             <div class="option-group ice-option-group">

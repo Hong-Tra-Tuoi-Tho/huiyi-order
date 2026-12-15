@@ -8,7 +8,7 @@ function front_header(string $title = ''): void
     $frontMember = function_exists('hym_current_member') ? hym_current_member() : null;
     $memberName = trim((string)($frontMember['display_name'] ?? ''));
     $memberLabel = $memberName !== '' ? mt('member_entry_named', ['name' => $memberName]) : mt('member_entry');
-    $assetVersion = '19.15.24';
+    $assetVersion = '19.15.27';
     $gameBalance = minigame_enabled() ? game_wallet_balance() : 0;
     $groupContext = $GLOBALS['hyg_context'] ?? null;
     // Group checkout sets only hyg_header_room, so the header cart shows the group cart without full group mode.
@@ -286,7 +286,7 @@ function front_header(string $title = ''): void
         </footer>
 
 
-        <script src="<?= e(base_url('assets/js/app.js?v=19.15.6')) ?>"></script><?php if (!empty($GLOBALS['hyg_qr_page'])): ?><script src="<?= e(base_url('assets/vendor/huiyi-qrcode.js?v=19.8.0')) ?>"></script>
+        <script src="<?= e(base_url('assets/js/app.js?v=19.15.7')) ?>"></script><?php if (!empty($GLOBALS['hyg_qr_page'])): ?><script src="<?= e(base_url('assets/vendor/huiyi-qrcode.js?v=19.8.0')) ?>"></script>
             <script src="<?= e(base_url('assets/js/group-qr.js?v=19.8.5')) ?>"></script><?php endif; ?><script src="<?= e(base_url('assets/js/group-order.js?v=19.8.7.4')) ?>"></script>
         <script src="<?= e(base_url('assets/js/promotion.js?v=19.9.7')) ?>"></script>
         <script src="<?= e(base_url('assets/js/voucher-box.js?v=4')) ?>"></script>
@@ -334,7 +334,7 @@ function front_header(string $title = ''): void
         <link rel="icon" type="image/png" href="<?= e(base_url('assets/icons/favicon.png?v=19')) ?>">
         <link rel="apple-touch-icon" href="<?= e(base_url('assets/icons/apple-touch-icon.png?v=19')) ?>">
         <link rel="manifest" href="<?= e(base_url('admin/manifest.webmanifest?v=19.1')) ?>">
-        <link rel="stylesheet" href="<?= e(base_url('assets/css/app.css?v=19.15.3')) ?>">
+        <link rel="stylesheet" href="<?= e(base_url('assets/css/app.css?v=19.15.27')) ?>">
         <link rel="stylesheet" href="<?= e(base_url('assets/css/group-order.css?v=19.8.59')) ?>">
         <link rel="stylesheet" href="<?= e(base_url('assets/css/dispatch.css?v=19.8.0')) ?>">
         <link rel="stylesheet" href="<?= e(base_url('assets/css/admin-shell.css?v=19.14.5')) ?>">
@@ -377,7 +377,7 @@ function front_header(string $title = ''): void
                             function admin_footer(): void
                             { ?>
             </main>
-            <script src="<?= e(base_url('assets/js/app.js?v=19.15.6')) ?>"></script>
+            <script src="<?= e(base_url('assets/js/app.js?v=19.15.7')) ?>"></script>
             <script src="<?= e(base_url('assets/js/admin-shell.js?v=19.14.5')) ?>"></script>
             <script src="<?= e(base_url('assets/js/admin-tables.js?v=19.14.5')) ?>" defer></script><?php if (!admin_is_embed()) hqp_ui_config('admin'); ?>
             <?php /* Công cụ chọn phần tử: admin mở một trang admin với ?tracking_picker=1 từ cửa sổ cấu hình quyền thao tác (tab Danh mục quyền). */ ?>

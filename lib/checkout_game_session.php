@@ -370,6 +370,10 @@ function hcgs_cash_discount(array $cart, array $coupon, ?array $row): array
 {
     $out = ['codes' => [], 'discount' => 0.0, 'line_discounts' => []];
     if (!$row || !hcgs_rewards_in_use((string)$row['id'])) return $out;
+    // Đơn đang dùng mã không chung khuyến mãi: không trừ thêm tiền thưởng mini-game.
+    foreach ($coupon['vouchers'] ?? [] as $entry) {
+        if (!empty($entry['ok']) && function_exists('voucher_exclusive_codes') && in_array($entry['code'], voucher_exclusive_codes($cart), true)) return $out;
+    }
     $room = max(0, cart_subtotal($cart) - (float)$coupon['discount']);
     foreach (hcgs_cash_coupons($row) as $c) {
         if ($room <= 0) break;
