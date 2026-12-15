@@ -720,8 +720,8 @@ function voucher_item_price_html(int $productId, float $price): string
     if ($off <= 0) {
         return $plain;
     }
-    return '<s class="price-old">' . $plain . '</s> <span class="price-sale">'
-        . e(currency()) . money($price - $off) . '</span>';
+    return '<span class="price-stack"><s class="price-old">' . $plain . '</s><span class="price-sale">'
+        . e(currency()) . money($price - $off) . '</span></span>';
 }
 
 /**
