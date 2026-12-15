@@ -37,7 +37,10 @@ document.querySelectorAll('input[name="cup_size"][data-price]').forEach(input =>
       const sale = document.createElement('span');
       sale.className = 'price-sale';
       sale.textContent = `${currency}${fmt(full - off)}`;
-      price.append(old, ' ', sale);
+      const stack = document.createElement('span');
+      stack.className = 'price-stack';
+      stack.append(old, sale);
+      price.append(stack);
       return;
     }
     price.textContent = `${input.value} · ${currency}${fmt(full)}`;

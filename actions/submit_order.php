@@ -227,6 +227,7 @@ try{
         hcq_fail($checkoutContext,$groupId,htp_ux('unknown'));
     }
     try{if($pdo->inTransaction()&&!$pdo->rollBack())throw new RuntimeException('rollback_failed');hcq_restore_existing($checkoutToken,$checkoutContext,$groupId);}catch(Throwable $ignored){hcq_fail($checkoutContext,$groupId,htp_ux('unknown'));}
+    error_log('[checkout] order failed: '.get_class($e).': '.$e->getMessage().' @ '.basename($e->getFile()).':'.$e->getLine());
     hcq_saved($checkoutToken,'','open');if($groupId!=='')hyg_error_page($e);hcq_fail($checkoutContext,$groupId,t('order_failed'));
 }
 
