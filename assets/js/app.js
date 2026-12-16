@@ -25,8 +25,25 @@ document.querySelectorAll('input[name="cup_size"][data-price]').forEach(input =>
     const price = document.querySelector('[data-dynamic-price]');
     if (!price || !input.checked) return;
     const currency = price.dataset.currency || '';
-    const amount = Number(input.dataset.price || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
-    price.textContent = `${input.value} · ${currency}${amount}`;
+    const fmt = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
+    const full = Number(input.dataset.price || 0);
+    const off = Math.min(Number(price.dataset.off || 0), Math.max(0, Math.round(full)));
+    if (off > 0) {
+      price.innerHTML = '';
+      price.append(`${input.value} · `);
+      const old = document.createElement('s');
+      old.className = 'price-old';
+      old.textContent = `${currency}${fmt(full)}`;
+      const sale = document.createElement('span');
+      sale.className = 'price-sale';
+      sale.textContent = `${currency}${fmt(full - off)}`;
+      const stack = document.createElement('span');
+      stack.className = 'price-stack';
+      stack.append(old, sale);
+      price.append(stack);
+      return;
+    }
+    price.textContent = `${input.value} · ${currency}${fmt(full)}`;
   });
 });
 

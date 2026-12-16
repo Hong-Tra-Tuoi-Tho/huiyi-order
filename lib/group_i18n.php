@@ -155,12 +155,13 @@ function gt(string $key,array $vars=[]): string {
             'settlement_unavailable'=>'請團主重新開放選購，再截止收單確認每人的應付金額。',
             'coupon_no_host_amount'=>'團主目前沒有訂購金額或墊付款，優惠券未套用。',
             'waiting_split'=>'已截止收單。付款團員請回報，團主確認所有應付金額後才能送出訂單。',
+            'bar_ordered'=>'團購已點：','bar_cups'=>'{n} 杯飲料','bar_subtotal'=>'小計：','bar_pick'=>'選飲品','bar_lock'=>'結單',
             'lock'=>'截止收單',
             'lock_cups'=>'截止收單（{n} 杯）',
             'lock_game_title'=>'再一點點就能玩小遊戲！',
             'lock_game_more'=>'再加購',
             'lock_game_confirm'=>'您目前有 {n} 杯，再加購 **{more} 杯** 即可獲得 1 次小遊戲機會。',
-            'lock_upsell'=>'再加 {more} 杯，湊滿 10 杯即可玩小遊戲！',
+            'lock_upsell'=>'再加 {more} 杯，湊滿 {cups} 杯即可玩小遊戲！',
             'lock_game_confirm_next'=>'您目前有 {n} 杯，已有 {chances} 次小遊戲機會。再加購 **{more} 杯**，即可再多 1 次機會（共 {total} 次）。',
             'lock_upsell_next'=>'再加 {more} 杯，即可多 1 次小遊戲機會（共 {total} 次）！',
             'reopen'=>'重新開放選購',
@@ -393,12 +394,13 @@ function gt(string $key,array $vars=[]): string {
             'settlement_unavailable'=>'Trưởng nhóm hãy mở lại để chọn món, rồi chốt lại để xác nhận số tiền từng người cần trả.',
             'coupon_no_host_amount'=>'Trưởng nhóm chưa có tiền món hay khoản trả hộ nên mã ưu đãi chưa được áp dụng.',
             'waiting_split'=>'Đã chốt món. Thành viên trả tiền hãy báo thanh toán; chỉ gửi đơn sau khi trưởng nhóm xác nhận tất cả khoản phải trả.',
+            'bar_ordered'=>'Nhóm đặt:','bar_cups'=>'{n} ly nước','bar_subtotal'=>'Tạm tính:','bar_pick'=>'Chọn nước','bar_lock'=>'Chốt đơn',
             'lock'=>'Chốt món',
             'lock_cups'=>'Chốt món ({n} ly)',
             'lock_game_title'=>'Sắp được chơi Mini Game rồi!',
             'lock_game_more'=>'Mua thêm',
             'lock_game_confirm'=>'Bạn đang có {n} ly. Hãy mua thêm **{more} ly** để nhận được 1 lượt chơi Mini Game.',
-            'lock_upsell'=>'Mua thêm {more} ly nước để đủ 10 ly và được chơi mini-game nhé!',
+            'lock_upsell'=>'Mua thêm {more} ly nước để đủ {cups} ly và được chơi mini-game nhé!',
             'lock_game_confirm_next'=>'Bạn đang có {n} ly và đã được {chances} lượt chơi Mini Game. Mua thêm **{more} ly** để nhận thêm 1 lượt nữa (tổng {total} lượt).',
             'lock_upsell_next'=>'Mua thêm {more} ly nước để được thêm 1 lượt mini-game nữa (tổng {total} lượt) nhé!',
             'reopen'=>'Mở lại để chọn món',
@@ -631,12 +633,13 @@ function gt(string $key,array $vars=[]): string {
             'settlement_unavailable'=>'The host needs to reopen ordering, then close it again to confirm each person’s amount due.',
             'coupon_no_host_amount'=>'The host currently has no order or payments for members, so the coupon was not applied.',
             'waiting_split'=>'Ordering is closed. Paying members should report their payments; the host must confirm all required payments before submitting.',
+            'bar_ordered'=>'Group order:','bar_cups'=>'{n} drinks','bar_subtotal'=>'Subtotal:','bar_pick'=>'Pick drinks','bar_lock'=>'Close order',
             'lock'=>'Close ordering',
             'lock_cups'=>'Close ordering ({n} drinks)',
             'lock_game_title'=>'Almost time for the Mini Game!',
             'lock_game_more'=>'Add more',
             'lock_game_confirm'=>'You have {n} drinks. Add **{more} more** to earn 1 Mini Game play.',
-            'lock_upsell'=>'Add {more} more drinks to reach 10 and play the mini-game!',
+            'lock_upsell'=>'Add {more} more drinks to reach {cups} and play the mini-game!',
             'lock_game_confirm_next'=>'You have {n} drinks and already {chances} Mini Game play(s). Add **{more} more** to earn 1 extra play ({total} in total).',
             'lock_upsell_next'=>'Add {more} more drinks to earn 1 extra mini-game play ({total} in total)!',
             'reopen'=>'Reopen for changes',
@@ -748,6 +751,7 @@ function gt(string $key,array $vars=[]): string {
     ];
     static $auditLoaded=false;if(!$auditLoaded){foreach($audit as $auditLang=>$strings)$d[$auditLang]=array_replace($d[$auditLang],$strings);$auditLoaded=true;}
     $lang=function_exists('current_lang')?current_lang():'vi';$text=$d[$lang][$key]??$d['en'][$key]??(function_exists('hgc_t')?hgc_t($key):$key);
+    $vars+=['cups'=>function_exists('game_cups_per_chance')?game_cups_per_chance():10];
     foreach($vars as $k=>$v)$text=str_replace('{'.$k.'}',(string)$v,$text);return $text;
 }
 
@@ -757,8 +761,9 @@ function gt(string $key,array $vars=[]): string {
  */
 function hyg_lock_game_attrs(int $cups, string $roomPublicId): string {
     // Còn thiếu bao nhiêu ly để tới chục kế tiếp (16 ly -> 4, 9 ly -> 1).
-    $more = 10 - ($cups % 10);
-    $chances = intdiv($cups, 10);
+    $perChance = game_cups_per_chance();
+    $more = $perChance - ($cups % $perChance);
+    $chances = intdiv($cups, $perChance);
     // Đã có sẵn >= 1 lượt thì câu nói rõ là "thêm 1 lượt nữa" thay vì "nhận 1 lượt".
     $confirm = $chances >= 1
         ? gt('lock_game_confirm_next', ['n' => $cups, 'more' => $more, 'chances' => $chances, 'total' => $chances + 1])

@@ -125,9 +125,9 @@ front_header(); ?>
           <div class="featured-info">
             <h3><?= e($pn) ?></h3><strong class="product-price-text"><?php if (product_has_sizes($p)): ?><span
                   class="size-price-row"><span class="size-price-label">L</span><span
-                    class="size-price-value"><?= e(currency()) ?><?= money($p['price_l'] ?? 0) ?></span></span><span
+                    class="size-price-value"><?= voucher_item_price_html((int) $p['id'], (float) ($p['price_l'] ?? 0)) ?></span></span><span
                   class="size-price-row"><span class="size-price-label">XL</span><span
-                    class="size-price-value"><?= e(currency()) ?><?= money($p['price_xl'] ?? 0) ?></span></span><?php else: ?><?= e(currency()) ?><?= money($p['price'] ?? 0) ?><?php endif; ?></strong><?php if (show_product_sales_count()): ?><small
+                    class="size-price-value"><?= voucher_item_price_html((int) $p['id'], (float) ($p['price_xl'] ?? 0)) ?></span></span><?php else: ?><?= voucher_item_price_html((int) $p['id'], (float) ($p['price'] ?? 0)) ?><?php endif; ?></strong><?php if (show_product_sales_count()): ?><small
                 class="sold-count"><?= e(t('sold_cups', ['qty' => number_format((int) $p['sold_qty'])])) ?></small><?php endif; ?>
           </div>
         </a><?php endforeach; ?>
@@ -190,9 +190,9 @@ front_header(); ?>
                   <h3><?= e($pn) ?></h3>
                   <div class="product-meta"><strong class="product-price-text"><?php if (product_has_sizes($p)): ?><span
                           class="size-price-row"><span class="size-price-label">L</span><span
-                            class="size-price-value"><?= e(currency()) ?><?= money($p['price_l'] ?? 0) ?></span></span><span
+                            class="size-price-value"><?= voucher_item_price_html((int) $p['id'], (float) ($p['price_l'] ?? 0)) ?></span></span><span
                           class="size-price-row"><span class="size-price-label">XL</span><span
-                            class="size-price-value"><?= e(currency()) ?><?= money($p['price_xl'] ?? 0) ?></span></span><?php else: ?><?= e(currency()) ?><?= money($p['price'] ?? 0) ?><?php endif; ?></strong><span
+                            class="size-price-value"><?= voucher_item_price_html((int) $p['id'], (float) ($p['price_xl'] ?? 0)) ?></span></span><?php else: ?><?= voucher_item_price_html((int) $p['id'], (float) ($p['price'] ?? 0)) ?><?php endif; ?></strong><span
                       class="product-arrow" aria-hidden="true">+</span></div><?php if (show_product_sales_count()): ?><small
                       class="sold-count"><?= e(t('sold_cups', ['qty' => number_format((int) $p['sold_qty'])])) ?></small><?php endif; ?>
                 </div>
@@ -223,9 +223,9 @@ front_header(); ?>
                   <h3><?= e($pn) ?></h3>
                   <div class="product-meta"><strong class="product-price-text"><?php if (product_has_sizes($p)): ?><span
                           class="size-price-row"><span class="size-price-label">L</span><span
-                            class="size-price-value"><?= e(currency()) ?><?= money($p['price_l'] ?? 0) ?></span></span><span
+                            class="size-price-value"><?= voucher_item_price_html((int) $p['id'], (float) ($p['price_l'] ?? 0)) ?></span></span><span
                           class="size-price-row"><span class="size-price-label">XL</span><span
-                            class="size-price-value"><?= e(currency()) ?><?= money($p['price_xl'] ?? 0) ?></span></span><?php else: ?><?= e(currency()) ?><?= money($p['price'] ?? 0) ?><?php endif; ?></strong><span
+                            class="size-price-value"><?= voucher_item_price_html((int) $p['id'], (float) ($p['price_xl'] ?? 0)) ?></span></span><?php else: ?><?= voucher_item_price_html((int) $p['id'], (float) ($p['price'] ?? 0)) ?><?php endif; ?></strong><span
                       class="product-arrow" aria-hidden="true">+</span></div><?php if (show_product_sales_count()): ?><small
                       class="sold-count"><?= e(t('sold_cups', ['qty' => number_format((int) $p['sold_qty'])])) ?></small><?php endif; ?>
                 </div>

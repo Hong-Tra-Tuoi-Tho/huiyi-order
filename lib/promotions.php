@@ -69,6 +69,10 @@ function promotion_infer_mode(string $code, string $type = ''): string
 }
 function promotion_cart_mode(): string
 {
+    // Mã giảm theo món không dùng chung đang khớp giỏ: tắt ưu đãi khác. Phiên giữ nguyên, bỏ món ra là ưu đãi cũ trở lại.
+    if (function_exists('voucher_exclusive_codes') && voucher_exclusive_codes() !== []) {
+        return 'none';
+    }
     $mode = $_SESSION['promotion_mode'] ?? null;
     return is_string($mode) && in_array($mode, ['none', 'buy4get1', 'draw', 'reward'], true) ? $mode : promotion_infer_mode(active_coupon_code());
 }
@@ -105,6 +109,9 @@ function promotion_cart_choice(?array $cart = null): array
     $cart = $cart ?? ($_SESSION['cart'] ?? []);
     $mode = promotion_cart_mode();
     $code = active_coupon_code();
+    if (function_exists('voucher_exclusive_codes') && voucher_exclusive_codes() !== []) {
+        $code = '';
+    }
     $valid = true;
     try {
         promotion_validate_choice($mode, $code);

@@ -168,6 +168,82 @@ function voucher_schema_upgrade(): void
     } catch (Throwable $e) {
         error_log('voucher_schema_upgrade type: ' . $e->getMessage());
     }
+
+    try {
+        $parent = $column('vouchers', 'parent_id');
+        if ($parent === null) {
+            $pdo->exec('ALTER TABLE vouchers ADD COLUMN parent_id BIGINT UNSIGNED NULL AFTER id');
+        }
+        if (!$indexExists('vouchers', 'idx_voucher_parent')) {
+            $pdo->exec('ALTER TABLE vouchers ADD KEY idx_voucher_parent (parent_id)');
+        }
+        $fk = $pdo->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'vouchers' AND CONSTRAINT_NAME = 'fk_voucher_parent'")->fetchColumn();
+        if ((int)$fk === 0) {
+            $pdo->exec('ALTER TABLE vouchers ADD CONSTRAINT fk_voucher_parent FOREIGN KEY (parent_id) REFERENCES vouchers(id) ON DELETE RESTRICT ON UPDATE RESTRICT');
+        }
+    } catch (Throwable $e) {
+        error_log('voucher_schema_upgrade parent: ' . $e->getMessage());
+    }
+
+    try {
+        $status = $column('vouchers', 'status');
+        if ($status !== null && str_contains((string)$status['COLUMN_TYPE'], "'draft'")) {
+            $pdo->exec("UPDATE vouchers SET status = 'paused' WHERE status = 'draft'");
+        }
+        if ($status !== null && str_contains((string)$status['COLUMN_TYPE'], "'draft'")) {
+            $pdo->exec("ALTER TABLE vouchers MODIFY status ENUM('running','paused') NOT NULL DEFAULT 'paused'");
+        }
+    } catch (Throwable $e) {
+        error_log('voucher_schema_upgrade status: ' . $e->getMessage());
+    }
+
+    try {
+        $after = 'type';
+        foreach (['description_vi', 'description_en', 'description_zh'] as $name) {
+            if ($column('vouchers', $name) === null) {
+                $pdo->exec("ALTER TABLE vouchers ADD COLUMN $name TEXT NULL AFTER $after");
+            }
+            $after = $name;
+        }
+    } catch (Throwable $e) {
+        error_log('voucher_schema_upgrade description: ' . $e->getMessage());
+    }
+
+    // discount_item tính bằng tiền như hệ mới: ràng buộc 1..100 chỉ còn áp cho percent.
+    try {
+        $clause = $pdo->query("SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = 'chk_voucher_percent'")->fetchColumn();
+        if (is_string($clause) && str_contains($clause, 'discount_item')) {
+            try {
+                $pdo->exec("ALTER TABLE vouchers DROP CHECK chk_voucher_percent, ADD CONSTRAINT chk_voucher_percent CHECK (type <> 'percent' OR value BETWEEN 1 AND 100)");
+            } catch (Throwable $e) {
+                // MariaDB gọi là DROP CONSTRAINT.
+                $pdo->exec("ALTER TABLE vouchers DROP CONSTRAINT chk_voucher_percent");
+                $pdo->exec("ALTER TABLE vouchers ADD CONSTRAINT chk_voucher_percent CHECK (type <> 'percent' OR value BETWEEN 1 AND 100)");
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('voucher_schema_upgrade percent: ' . $e->getMessage());
+    }
+
+    // Giảm theo món: cột cấu hình. Lần đầu thêm cột thì bật luôn loại discount_item (trước đó là 'pending').
+    try {
+        $firstTime = $column('vouchers', 'product_ids') === null;
+        $columns = [
+            'product_ids' => 'TEXT NULL',
+            'auto_apply' => 'TINYINT(1) NOT NULL DEFAULT 0',
+            'with_promo' => 'TINYINT(1) NOT NULL DEFAULT 1',
+        ];
+        foreach ($columns as $name => $definition) {
+            if ($column('vouchers', $name) === null) {
+                $pdo->exec("ALTER TABLE vouchers ADD COLUMN $name $definition");
+            }
+        }
+        if ($firstTime && $column('voucher_type', 'status') !== null) {
+            $pdo->exec("UPDATE voucher_type SET status = 'active' WHERE type_key = 'discount_item'");
+        }
+    } catch (Throwable $e) {
+        error_log('voucher_schema_upgrade item: ' . $e->getMessage());
+    }
 }
 
 /** Đã đủ các bảng voucher chưa (voucher_schema() tự tạo). */
@@ -227,12 +303,14 @@ function voucher_type_logic(): array
     return [
         'percent' => ['ready' => true, 'config' => []],
         'fixed' => ['ready' => true, 'config' => []],
-        'discount_item' => ['ready' => false, 'config' => ['product_ids', 'category_ids']],
+        // Giảm theo món: value là số tiền giảm mỗi ly, món áp dụng ở cột vouchers.product_ids (voucher_item_breakdown).
+        // creatable ở freeship: tạo được mã ở admin nhưng checkout CHƯA tính.
+        'discount_item' => ['ready' => true, 'config' => []],
         'combo_price' => ['ready' => false, 'config' => ['qty', 'product_ids', 'category_ids']],
         // Mua X tặng Y: đã có logic cho phần thưởng "Miễn phí ly giá thấp nhất"; phần thưởng khác xem voucher_supported().
         'buy_x_get_y' => ['ready' => true, 'rewards' => true, 'config' => ['buy_qty']],
         'gift' => ['ready' => true, 'rewards' => true, 'config' => []],
-        'freeship' => ['ready' => false, 'config' => ['max_ship_discount']],
+        'freeship' => ['ready' => false, 'creatable' => true, 'config' => []],
     ];
 }
 
@@ -316,6 +394,7 @@ function voucher_types(): array
         $hasLogic = !empty($logic[$key]['ready']);
         $types[$key] = $row + [
             'has_logic' => $hasLogic,
+            'creatable' => !empty($logic[$key]['creatable']),
             // Chỉ dùng được khi code đã có logic VÀ IT đã bật (status active).
             'ready' => $hasLogic && ($row['status'] ?? 'active') === 'active',
             'rewards' => !empty($logic[$key]['rewards']),
@@ -367,12 +446,12 @@ function voucher_types_reset(): void
 function voucher_reward_kinds(): array
 {
     return [
-        'gift_drink' => ['label' => 'Tặng nước', 'ready' => true],
-        'cheapest_free' => ['label' => 'Miễn phí ly giá thấp nhất trong giỏ', 'ready' => true],
-        'gift_topping' => ['label' => 'Tặng topping', 'ready' => true],
-        'game_chance' => ['label' => 'Tặng lượt chơi mini-game', 'ready' => false],
-        'pickup_gift' => ['label' => 'Quà nhận tại quán', 'ready' => true],
-        'voucher' => ['label' => 'Tặng voucher khác vào ví', 'ready' => true],
+        'gift_drink' => ['label' => atr('Tặng nước'), 'ready' => true],
+        'cheapest_free' => ['label' => atr('Miễn phí ly giá thấp nhất trong giỏ'), 'ready' => true],
+        'gift_topping' => ['label' => atr('Tặng topping'), 'ready' => true],
+        'game_chance' => ['label' => atr('Tặng lượt chơi mini-game'), 'ready' => false],
+        'pickup_gift' => ['label' => atr('Quà nhận tại quán'), 'ready' => true],
+        'voucher' => ['label' => atr('Tặng voucher khác vào ví'), 'ready' => true],
     ];
 }
 
@@ -404,6 +483,10 @@ function voucher_supported(array $voucher): bool
 {
     $type = (string)$voucher['type'];
     if (!voucher_type_ready($type)) {
+        return false;
+    }
+    // Giảm theo món mà chưa chọn món nào (mã tạo trước khi có tính năng) thì không dùng được.
+    if ($type === 'discount_item' && voucher_item_ids($voucher) === []) {
         return false;
     }
     if (empty(voucher_types()[$type]['rewards'])) {
@@ -503,6 +586,178 @@ function voucher_buy_x_breakdown(array $voucher, array $cart): array
     return $result;
 }
 
+/** Id các món nước được giảm của mã discount_item. */
+function voucher_item_ids(array $voucher): array
+{
+    $ids = json_decode((string)($voucher['product_ids'] ?? ''), true);
+    return is_array($ids) ? array_values(array_filter(array_map('intval', $ids))) : [];
+}
+
+/**
+ * Giảm theo món: mỗi ly thuộc danh sách được giảm value, không quá giá ly gốc (không giảm topping, không tính ly trong combo).
+ * $lineDiscounts: tiền đã giảm trước đó của từng dòng (vd ly đã được tặng) thì không giảm tiếp phần đó.
+ * max_discount (nếu có) là trần tổng tiền giảm của mã trên một đơn.
+ * Trả ['cups' => số ly đúng món, 'discount' => tổng tiền giảm, 'lines' => [khóa dòng => tiền giảm]].
+ */
+function voucher_item_breakdown(array $voucher, array $cart, array $lineDiscounts = []): array
+{
+    $ids = voucher_item_ids($voucher);
+    $value = max(0, (int)$voucher['value']);
+    $left = ($voucher['max_discount'] ?? null) === null ? PHP_INT_MAX : (int)$voucher['max_discount'];
+    $result = ['cups' => 0, 'discount' => 0, 'lines' => []];
+    foreach ($cart as $key => $row) {
+        if (empty($row['product_id']) || !empty($row['standalone_topping_id']) || !empty($row['combo_drink'])) {
+            continue;
+        }
+        if (!in_array((int)$row['product_id'], $ids, true)) {
+            continue;
+        }
+        $qty = max(0, (int)($row['qty'] ?? 0));
+        $base = max(0, (int)round((float)($row['base_price'] ?? 0)));
+        $result['cups'] += $qty;
+        $room = max(0, $base * $qty - (int)ceil((float)($lineDiscounts[(string)$key] ?? 0)));
+        $amount = min($value * $qty, $room, $left);
+        if ($amount > 0) {
+            $result['lines'][(string)$key] = $amount;
+            $result['discount'] += $amount;
+            $left -= $amount;
+        }
+    }
+    return $result;
+}
+
+/** Đơn đang hưởng khuyến mãi khác: Mua 4 tặng 1 / mã thưởng đã giảm tiền, hoặc đang chọn mini-game và đủ ly có lượt. */
+function voucher_promo_conflict(array $cart, array $summary): bool
+{
+    if ((float)($summary['promo_discount'] ?? 0) > 0) {
+        return true;
+    }
+    return function_exists('promotion_cart_mode')
+        && promotion_cart_mode() === 'draw'
+        && minigame_enabled()
+        && game_chances_for_drink_qty(promotion_game_qty($cart)) > 0;
+}
+
+/** Mã "Giảm theo món" đang chạy có bật tự áp. */
+function voucher_auto_codes(): array
+{
+    if (!voucher_enabled() || !voucher_tables_ready()) {
+        return [];
+    }
+    try {
+        $sql = "SELECT code FROM vouchers
+                WHERE auto_apply = 1 AND type = 'discount_item' AND status = 'running'
+                  AND start_at <= NOW() AND (end_at IS NULL OR end_at > NOW())
+                ORDER BY value DESC, id
+                LIMIT 20";
+        return db()->query($sql)->fetchAll(PDO::FETCH_COLUMN);
+    } catch (Throwable $e) {
+        error_log('voucher_auto_codes: ' . $e->getMessage());
+        return [];
+    }
+}
+
+/**
+ * Tiền giảm mỗi ly của từng món do mã "Giảm theo món" tự áp đang chạy: [product_id => tiền giảm].
+ * Dùng để hiện giá gạch + giá sau giảm trên thẻ món. Chỉ tính mã tự áp; mã không dùng chung chỉ lấy mã giảm nhiều nhất.
+ * Không hiện trong đơn nhóm (đơn nhóm chưa hỗ trợ mã giảm theo món).
+ */
+function voucher_item_price_map(): array
+{
+    static $map = null;
+    if ($map !== null) {
+        return $map;
+    }
+    $map = [];
+    if (!empty($GLOBALS['groupContext']) || !voucher_enabled() || !voucher_tables_ready()) {
+        return $map;
+    }
+    try {
+        $sql = "SELECT value, stackable, product_ids FROM vouchers
+                WHERE auto_apply = 1 AND type = 'discount_item' AND status = 'running'
+                  AND start_at <= NOW() AND (end_at IS NULL OR end_at > NOW())
+                  AND (total_quota IS NULL OR used_count < total_quota)
+                ORDER BY value DESC, id
+                LIMIT 20";
+        $rows = db()->query($sql)->fetchAll();
+    } catch (Throwable $e) {
+        error_log('voucher_item_price_map: ' . $e->getMessage());
+        return $map;
+    }
+    $count = [];
+    $alone = [];
+    foreach ($rows as $row) {
+        $value = max(0, (int)$row['value']);
+        foreach (voucher_item_ids($row) as $productId) {
+            if ($value <= 0 || ($count[$productId] ?? 0) >= voucher_max_per_order()) {
+                continue;
+            }
+            if (isset($map[$productId]) && (!(int)$row['stackable'] || !empty($alone[$productId]))) {
+                continue;
+            }
+            $map[$productId] = ($map[$productId] ?? 0) + $value;
+            $count[$productId] = ($count[$productId] ?? 0) + 1;
+            if (!(int)$row['stackable']) {
+                $alone[$productId] = true;
+            }
+        }
+    }
+    return $map;
+}
+
+/** Tiền giảm mỗi ly của một món (0 nếu không có mã), không vượt giá ly. */
+function voucher_item_discount_for(int $productId, float $price): int
+{
+    $off = voucher_item_price_map()[$productId] ?? 0;
+    return (int)min($off, max(0, (int)round($price)));
+}
+
+/** HTML giá một ly: có mã giảm thì giá gốc gạch ngang + giá sau giảm. */
+function voucher_item_price_html(int $productId, float $price): string
+{
+    $plain = e(currency()) . money($price);
+    $off = voucher_item_discount_for($productId, $price);
+    if ($off <= 0) {
+        return $plain;
+    }
+    return '<span class="price-stack"><s class="price-old">' . $plain . '</s><span class="price-sale">'
+        . e(currency()) . money($price - $off) . '</span></span>';
+}
+
+/**
+ * Các mã độc quyền của giỏ cá nhân:mã "Giảm theo món" tự áp, không dùng chung khuyến mãi, và giỏ đang đủ điều kiện.
+ * Có mã loại này thì mọi ưu đãi khác (Mua 4 tặng 1, mini-game, mã giảm giá khác) đều tắt.
+ * Các mã độc quyền vẫn áp cùng nhau (mỗi mã cho món của nó), theo luật "Kết hợp mã khác" và số mã tối đa mỗi đơn.
+ * Trả mảng mã, mã giảm nhiều nhất đứng đầu.
+ */
+function voucher_exclusive_codes(?array $cart = null): array
+{
+    if ((string)($GLOBALS['voucher_scope'] ?? '') !== '') {
+        return [];
+    }
+    $cart = voucher_cart($cart);
+    if ($cart === []) {
+        return [];
+    }
+    $autoCodes = voucher_auto_codes();
+    if ($autoCodes === []) {
+        return [];
+    }
+    $member = function_exists('hym_current_member') ? hym_current_member() : null;
+    $memberId = $member ? (int)$member['id'] : 0;
+    $subtotal = (int)round(cart_subtotal($cart));
+    $found = [];
+    foreach ($autoCodes as $code) {
+        $check = voucher_validate($code, $memberId, $subtotal, 0, $cart);
+        if (!$check['ok'] || (int)($check['voucher']['with_promo'] ?? 1)) {
+            continue;
+        }
+        $found[(string)$code] = (int)$check['discount'];
+    }
+    arsort($found);
+    return array_map('strval', array_keys($found));
+}
+
 /** Tìm voucher theo mã. $lock = true thì khóa dòng (FOR UPDATE), chỉ dùng trong transaction. */
 function voucher_find(string $code, bool $lock = false): ?array
 {
@@ -529,6 +784,8 @@ function voucher_calc_discount(array $voucher, int $subtotal, ?array $cart = nul
         $discount = (int)$voucher['value'];
     } elseif ($voucher['type'] === 'buy_x_get_y') {
         $discount = voucher_buy_x_breakdown($voucher, voucher_cart($cart))['discount'];
+    } elseif ($voucher['type'] === 'discount_item') {
+        $discount = voucher_item_breakdown($voucher, voucher_cart($cart))['discount'];
     } else {
         // Các loại còn lại chưa có logic áp dụng (xem voucher_types, ready = false).
         return 0;
@@ -557,6 +814,7 @@ function voucher_snapshot_data(array $voucher): array
         'buy_qty' => $voucher['buy_qty'] === null ? null : (int)$voucher['buy_qty'],
         'min_order' => (int)$voucher['min_order'],
         'rewards' => $rewards,
+        'product_ids' => voucher_item_ids($voucher),
     ];
 }
 
@@ -583,6 +841,28 @@ function voucher_member_has_assignment(int $voucherId, int $memberId): bool
     return (int)$st->fetchColumn() > 0;
 }
 
+/** Ví (token thiết bị) của khách: thành viên lấy ví của tài khoản, khách vãng lai lấy ví của trình duyệt. */
+function voucher_holder_wallet(int $memberId): string
+{
+    if (!function_exists('customer_game_wallet_token')) {
+        return '';
+    }
+    if ($memberId > 0) {
+        return hym_reward_member_wallet($memberId, false);
+    }
+    return customer_game_wallet_token(false);
+}
+
+/** Khách đang giữ mã này: được tặng cho tài khoản, hoặc cho ví thiết bị (trúng vòng quay khi chưa đăng nhập). */
+function voucher_holder_has_assignment(int $voucherId, int $memberId): bool
+{
+    $wallet = voucher_holder_wallet($memberId);
+    $sql = "SELECT COUNT(*) FROM voucher_assignments WHERE voucher_id = ? AND status = 'granted' AND (member_id = ? OR wallet_token = ?)";
+    $st = db()->prepare($sql);
+    $st->execute([$voucherId, $memberId > 0 ? $memberId : null, $wallet !== '' ? $wallet : null]);
+    return (int)$st->fetchColumn() > 0;
+}
+
 /**
  * Kiểm tra tất cả điều kiện, không ghi DB.
  * $subtotal: tạm tính gốc, voucher tính tiền giảm trên số này.
@@ -601,9 +881,10 @@ function voucher_check(?array $voucher, int $memberId, int $subtotal, int $excep
     if (!$voucher) {
         return $fail('voucher_invalid');
     }
-    // audience = all: ai cũng dùng, không cần đăng nhập. login / assigned: phải đăng nhập.
+    // audience = all: ai cũng dùng. login: phải đăng nhập. assigned: người được tặng mã, đăng nhập hay chưa đều được.
     $audience = (string)$voucher['audience'];
-    if ($audience !== 'all' && $memberId <= 0) {
+    $holds = $audience === 'assigned' && voucher_holder_has_assignment((int)$voucher['id'], $memberId);
+    if ($audience !== 'all' && $memberId <= 0 && !$holds) {
         return $fail('voucher_login_required');
     }
     if ($voucher['status'] !== 'running') {
@@ -624,7 +905,7 @@ function voucher_check(?array $voucher, int $memberId, int $subtotal, int $excep
     if ($voucher['total_quota'] !== null && (int)$voucher['used_count'] >= (int)$voucher['total_quota']) {
         return $fail('voucher_exhausted');
     }
-    if ($audience === 'assigned' && !voucher_member_has_assignment((int)$voucher['id'], $memberId)) {
+    if ($audience === 'assigned' && !$holds) {
         return $fail('voucher_not_assigned');
     }
     // audience = all không đếm lượt mỗi khách, chỉ bị chặn bởi total_quota.
@@ -637,6 +918,9 @@ function voucher_check(?array $voucher, int $memberId, int $subtotal, int $excep
         if ($breakdown['times'] <= 0) {
             return $fail('voucher_buy_more', $breakdown['need']);
         }
+    }
+    if ($voucher['type'] === 'discount_item' && voucher_item_breakdown($voucher, voucher_cart($cart))['cups'] === 0) {
+        return $fail('voucher_no_item');
     }
     $discount = min(voucher_calc_discount($voucher, $subtotal, $cart), $payable);
     // Quà của mã (lib/voucher_rewards.php): món tặng thêm vào đơn, món khách còn phải chọn, voucher / quà nhận tại quán.
@@ -715,7 +999,9 @@ function voucher_redeem(string $code, int $memberId, int $orderId, int $subtotal
             throw new RuntimeException('voucher_exhausted');
         }
 
-        // Khách vãng lai (chỉ audience = all mới qua được voucher_check) lưu member_id = NULL.
+        // Ví giữ mã, lấy trước khi đổi member_id thành NULL.
+        $wallet = voucher_holder_wallet($memberId);
+        // Khách vãng lai lưu member_id = NULL.
         $memberId = $memberId > 0 ? $memberId : null;
         if ($existing) {
             // Dòng refunded là dữ liệu cũ (trước khi bỏ hoàn mã): dùng lại dòng đó để không vi phạm uq_voucher_order.
@@ -726,8 +1012,9 @@ function voucher_redeem(string $code, int $memberId, int $orderId, int $subtotal
             $pdo->prepare($sql)->execute([(int)$voucher['id'], $voucher['code'], $memberId, $orderId, $subtotal, $discount, voucher_snapshot_json($voucher)]);
         }
         // Cập nhật ví cùng transaction để hai bảng không lệch nhau.
-        if ($memberId !== null) {
-            $pdo->prepare("UPDATE voucher_assignments SET status = 'used', used_at = NOW() WHERE voucher_id = ? AND member_id = ? AND status = 'granted'")->execute([(int)$voucher['id'], $memberId]);
+        if ($memberId !== null || $wallet !== '') {
+            $pdo->prepare("UPDATE voucher_assignments SET status = 'used', used_at = NOW() WHERE voucher_id = ? AND status = 'granted' AND (member_id = ? OR wallet_token = ?)")
+                ->execute([(int)$voucher['id'], $memberId, $wallet !== '' ? $wallet : null]);
         }
 
         return ['voucher_id' => (int)$voucher['id'], 'code' => $voucher['code'], 'discount' => $discount];
@@ -791,6 +1078,11 @@ function voucher_error_text(string $code): string
         'voucher_buy_more' => 'Giỏ hàng chưa đủ số ly để nhận ưu đãi của mã này.',
         'voucher_gift_unavailable' => 'Món quà của mã này hiện đã ngừng bán nên chưa dùng được.',
         'voucher_gift_pick' => 'Hãy chọn quà tặng của mã giảm giá trước khi đặt hàng.',
+        'voucher_pickup_only' => 'Mã quà nhận tại quán không áp dụng cho đơn đặt trên web.',
+        'voucher_no_item' => 'Giỏ hàng chưa có món được áp dụng mã này.',
+        'voucher_promo_conflict' => 'Mã này không dùng chung với ưu đãi bạn đang chọn.',
+        'voucher_exclusive_active' => 'Đơn đang dùng mã không áp dụng chung với ưu đãi khác.',
+        'voucher_personal_only' => 'Mã giảm theo món chưa áp dụng cho đơn nhóm.',
     ];
     return $texts[$code] ?? 'Không áp dụng được mã giảm giá.';
 }
@@ -828,13 +1120,33 @@ function voucher_stack_error(array $voucher, array $applied): string
     return '';
 }
 
-/** Các mã khách đang áp ở giỏ cá nhân, theo thứ tự áp (session riêng, tách khỏi promotion_mode / coupon_code của ưu đãi). */
+/**
+ * Chạy $callback với danh sách mã của một phòng nhóm (mã công khai $room) thay cho mã của giỏ cá nhân.
+ * $room = '' là giỏ cá nhân.
+ */
+function voucher_in_scope(string $room, callable $callback): mixed
+{
+    $previous = (string)($GLOBALS['voucher_scope'] ?? '');
+    $GLOBALS['voucher_scope'] = $room;
+    try {
+        return $callback();
+    } finally {
+        $GLOBALS['voucher_scope'] = $previous;
+    }
+}
+
+/** Các mã khách đang áp, theo thứ tự áp (session riêng, tách khỏi promotion_mode / coupon_code của ưu đãi). */
 function voucher_session_codes(): array
 {
-    $raw = $_SESSION['voucher_codes'] ?? [];
-    // Phiên cũ lưu một mã ở voucher_code.
-    if (!$raw && isset($_SESSION['voucher_code'])) {
-        $raw = [$_SESSION['voucher_code']];
+    $room = (string)($GLOBALS['voucher_scope'] ?? '');
+    if ($room !== '') {
+        $raw = $_SESSION['group_voucher_codes'][$room] ?? [];
+    } else {
+        $raw = $_SESSION['voucher_codes'] ?? [];
+        // Phiên cũ lưu một mã ở voucher_code.
+        if (!$raw && isset($_SESSION['voucher_code'])) {
+            $raw = [$_SESSION['voucher_code']];
+        }
     }
     if (!is_array($raw)) {
         return [];
@@ -853,8 +1165,17 @@ function voucher_session_codes(): array
 /** Ghi danh sách mã đang áp. */
 function voucher_session_set_codes(array $codes): void
 {
-    unset($_SESSION['voucher_code']);
     $codes = array_values($codes);
+    $room = (string)($GLOBALS['voucher_scope'] ?? '');
+    if ($room !== '') {
+        if ($codes === []) {
+            unset($_SESSION['group_voucher_codes'][$room]);
+            return;
+        }
+        $_SESSION['group_voucher_codes'][$room] = $codes;
+        return;
+    }
+    unset($_SESSION['voucher_code']);
     if ($codes === []) {
         unset($_SESSION['voucher_codes']);
         return;
@@ -865,6 +1186,15 @@ function voucher_session_set_codes(array $codes): void
 /** Bỏ hết mã voucher khỏi giỏ (đặt đơn xong, khách bấm Bỏ mã). */
 function voucher_clear_session(): void
 {
+    $room = (string)($GLOBALS['voucher_scope'] ?? '');
+    if ($room !== '') {
+        // Phòng nhóm: chỉ bỏ mã của phòng, giữ nguyên mã ở giỏ cá nhân.
+        foreach (voucher_session_codes() as $code) {
+            voucher_picks_clear($code);
+        }
+        unset($_SESSION['group_voucher_codes'][$room]);
+        return;
+    }
     unset($_SESSION['voucher_code'], $_SESSION['voucher_codes']);
     voucher_picks_clear();
 }
@@ -921,39 +1251,77 @@ function voucher_spread_discount(array $cart, array &$summary, int $discount, ar
     return $given + $discount - $left;
 }
 
+/** Mã có phần thưởng "quà nhận tại quán" (pickup_gift). */
+function voucher_is_pickup_gift(array $voucher): bool
+{
+    return in_array('pickup_gift', array_column(voucher_rewards_of((int)$voucher['id']), 'kind'), true);
+}
+
 /**
  * Cộng tiền giảm của các voucher vào kết quả cart_coupon_summary() (giỏ cá nhân).
  *   promo_discount  tiền giảm của ưu đãi (Mua 4 tặng 1...) trước khi cộng voucher
  *   vouchers        các mã đang áp theo thứ tự: ['code','ok','error','discount','stackable']
  *   discount / line_discounts  tổng của tất cả, các chỗ cũ (tổng tiền, order_items) dùng thẳng
  * Mỗi mã tính trên tạm tính gốc, đơn tối thiểu xét sau ưu đãi; tổng giảm không vượt tạm tính.
+ * Đơn nhóm: $spreadCart là các dòng trưởng nhóm trả (chỉ chia tiền giảm vào đó), $cap là số tiền trưởng nhóm phải trả.
  */
-function voucher_apply_to_summary(array $cart, array $summary): array
+function voucher_apply_to_summary(array $cart, array $summary, ?array $spreadCart = null, ?float $cap = null): array
 {
     $summary['promo_discount'] = (float)$summary['discount'];
     $summary['vouchers'] = [];
     $summary['voucher_gifts'] = []; // quà tặng thêm vào đơn (nước / topping), khóa theo món ('d14' = nước id 14, 't3' = topping id 3)
     $summary['voucher_extras'] = []; // dòng thông tin: voucher tặng thêm, quà nhận tại quán
     $codes = voucher_session_codes();
-    if ($codes === []) {
+    // Đơn nhóm chưa hỗ trợ giảm theo món. Giỏ cá nhân: mã tự áp xếp sau mã khách chọn để không chặn mã của khách.
+    $isGroup = $spreadCart !== null || (string)($GLOBALS['voucher_scope'] ?? '') !== '';
+    $autoCodes = $isGroup ? [] : array_values(array_diff(voucher_auto_codes(), $codes));
+    if ($codes === [] && $autoCodes === []) {
         return $summary;
+    }
+    // Mã độc quyền đứng đầu, mọi mã khác không được tính.
+    $exclusive = $isGroup ? [] : voucher_exclusive_codes($cart);
+    $allCodes = array_merge($codes, $autoCodes);
+    if ($exclusive !== []) {
+        $allCodes = array_merge($exclusive, array_values(array_diff($allCodes, $exclusive)));
+        $autoCodes = array_values(array_unique(array_merge($autoCodes, $exclusive)));
     }
 
     $member = function_exists('hym_current_member') ? hym_current_member() : null;
     $memberId = $member ? (int)$member['id'] : 0;
     $subtotal = (int)round(cart_subtotal($cart));
     $promo = (int)round($summary['promo_discount']);
-    $room = max(0, $subtotal - $promo);
+    $room = max(0, ($cap === null ? $subtotal : min($subtotal, (int)round($cap))) - $promo);
     $applied = [];
     $total = 0;
-    foreach ($codes as $code) {
+    foreach ($allCodes as $code) {
+        $auto = in_array($code, $autoCodes, true);
         $check = voucher_validate($code, $memberId, $subtotal, $promo, $cart);
+        $isItem = ($check['voucher']['type'] ?? '') === 'discount_item';
+        if ($check['ok'] && $isItem) {
+            if ($isGroup) {
+                $check['ok'] = false;
+                $check['error'] = 'voucher_personal_only';
+            } elseif (!(int)($check['voucher']['with_promo'] ?? 1) && voucher_promo_conflict($cart, $summary)) {
+                $check['ok'] = false;
+                $check['error'] = 'voucher_promo_conflict';
+            }
+        }
+        // Mã có quà "nhận tại quán" không dùng được ở giỏ, kể cả khi khách tự gõ mã.
+        if ($check['ok'] && voucher_is_pickup_gift($check['voucher'])) {
+            $check['ok'] = false;
+            $check['error'] = 'voucher_pickup_only';
+        }
+        if ($check['ok'] && $exclusive !== [] && !in_array($code, $exclusive, true)) {
+            $check['ok'] = false;
+            $check['error'] = 'voucher_exclusive_active';
+        }
         $entry = [
             'code' => $code,
             'ok' => $check['ok'],
             'error' => $check['error'],
             'discount' => 0,
             'stackable' => (int)($check['voucher']['stackable'] ?? 1),
+            'auto' => $auto,
         ];
         if ($entry['ok']) {
             $stackError = voucher_stack_error($check['voucher'], $applied);
@@ -965,7 +1333,14 @@ function voucher_apply_to_summary(array $cart, array $summary): array
         if ($entry['ok']) {
             // Mua X tặng Y: tiền giảm ghi vào đúng các ly được miễn phí.
             $preferred = $check['voucher']['type'] === 'buy_x_get_y' ? voucher_buy_x_breakdown($check['voucher'], $cart)['lines'] : [];
-            $amount = voucher_spread_discount($cart, $summary, max(0, min((int)$check['discount'], $room - $total)), $preferred);
+            $wanted = (int)$check['discount'];
+            if ($isItem) {
+                // Chỉ trừ vào đúng các ly được giảm, phần đã giảm trước đó của dòng không tính lại.
+                $item = voucher_item_breakdown($check['voucher'], $cart, $summary['line_discounts']);
+                $preferred = $item['lines'];
+                $wanted = min($wanted, $item['discount']);
+            }
+            $amount = voucher_spread_discount($spreadCart ?? $cart, $summary, max(0, min($wanted, $room - $total)), $preferred);
             $gifts = $check['gifts'];
             $pending = $check['pending'];
             $extras = $check['extras'];
@@ -994,6 +1369,10 @@ function voucher_apply_to_summary(array $cart, array $summary): array
                 }
             }
         }
+        // Mã tự áp không dùng được thì bỏ qua lặng lẽ, trừ khi vướng ưu đãi khác (hiện lý do cho khách).
+        if ($auto && !$entry['ok'] && $entry['error'] !== 'voucher_promo_conflict') {
+            continue;
+        }
         $summary['vouchers'][] = $entry;
     }
     $summary['discount'] = $summary['promo_discount'] + $total;
@@ -1004,7 +1383,8 @@ function voucher_apply_to_summary(array $cart, array $summary): array
 function voucher_summary_error(array $summary): string
 {
     foreach ($summary['vouchers'] ?? [] as $entry) {
-        if (empty($entry['ok'])) {
+        // Vướng ưu đãi khác: mã chỉ không được tính, khách vẫn đặt đơn được.
+        if (empty($entry['ok']) && !in_array($entry['error'], ['voucher_promo_conflict', 'voucher_exclusive_active'], true)) {
             return (string)$entry['error'];
         }
     }
@@ -1090,7 +1470,7 @@ function voucher_running_rows(string $join, string $where, array $args): array
  * Mỗi mã kèm 'check' (kết quả voucher_check với giỏ hiện tại) để hiện dùng được / lý do chưa dùng được.
  * $applied: các mã đang áp (summary['vouchers'] đã dùng được), để làm mờ mã không dùng chung được.
  */
-function voucher_cart_lists(int $memberId, int $subtotal, int $promoDiscount, array $applied = []): array
+function voucher_cart_lists(int $memberId, int $subtotal, int $promoDiscount, array $applied = [], ?array $cart = null): array
 {
     if (!voucher_enabled() || !voucher_tables_ready()) {
         return ['wallet' => [], 'system' => []];
@@ -1099,19 +1479,43 @@ function voucher_cart_lists(int $memberId, int $subtotal, int $promoDiscount, ar
     if ($memberId > 0) {
         // Mã "khách được tặng" phát tự động: khách vừa khớp điều kiện thì nhận ngay vào ví trước khi hiện danh sách.
         voucher_grant_auto($memberId);
-        $join = 'JOIN voucher_assignments a ON a.voucher_id = v.id';
-        $where = "a.member_id = ? AND a.status = 'granted'";
-        $wallet = voucher_running_rows($join, $where, [$memberId]);
     }
-    $system = voucher_running_rows('', "v.audience IN ('all','login')", []);
-    $attach = function (array $rows) use ($memberId, $subtotal, $promoDiscount, $applied) {
+    $holder = voucher_holder_wallet($memberId);
+    if ($memberId > 0 || $holder !== '') {
+        $join = 'JOIN voucher_assignments a ON a.voucher_id = v.id';
+        $where = "(a.member_id = ? OR a.wallet_token = ?) AND a.status = 'granted'";
+        $wallet = voucher_running_rows($join, $where, [$memberId > 0 ? $memberId : null, $holder !== '' ? $holder : null]);
+    }
+    // Mã tự áp không cần khách chọn nên không đưa vào Kho voucher.
+    $system = array_values(array_filter(
+        voucher_running_rows('', "v.audience IN ('all','login')", []),
+        fn(array $row): bool => empty($row['auto_apply'])
+    ));
+    // Chỉ lấy mã còn dùng được: hạn dùng đã lọc ở câu truy vấn, ở đây bỏ mã đã hết lượt
+    // (hết lượt chung hoặc khách đã dùng hết lượt của mình). Xét riêng vì voucher_check báo "đơn tối thiểu" trước "hết lượt".
+    $hasUsesLeft = function (array $row) use ($memberId): bool {
+        if ($row['total_quota'] !== null && (int)$row['used_count'] >= (int)$row['total_quota']) {
+            return false;
+        }
+        return (string)$row['audience'] === 'all'
+            || $memberId <= 0
+            || voucher_member_use_count((int)$row['id'], $memberId, 0) < (int)$row['per_user_limit'];
+    };
+    // Mã có quà "nhận tại quán" (pickup_gift) không đưa vào danh sách chọn ở giỏ.
+    $attach = function (array $rows) use ($memberId, $subtotal, $promoDiscount, $applied, $cart, $hasUsesLeft) {
+        $rows = array_values(array_filter($rows, fn(array $row): bool => !voucher_is_pickup_gift($row) && $hasUsesLeft($row)));
         foreach ($rows as &$row) {
-            $check = voucher_check($row, $memberId, $subtotal, 0, $promoDiscount);
+            $check = voucher_check($row, $memberId, $subtotal, 0, $promoDiscount, $cart);
             $stackError = voucher_stack_error($row, $applied);
             // Mã đang dùng luôn hiện "Đang dùng"; mã khác chỉ báo lỗi song song khi các điều kiện còn lại đã đạt.
             if ($stackError === 'voucher_already_applied' || ($check['ok'] && $stackError !== '')) {
                 $check['ok'] = false;
                 $check['error'] = $stackError;
+            }
+            $exclusive = voucher_exclusive_codes($cart);
+            if ($exclusive !== [] && !in_array((string)$row['code'], $exclusive, true)) {
+                $check['ok'] = false;
+                $check['error'] = 'voucher_exclusive_active';
             }
             $row['check'] = $check;
         }
@@ -1133,6 +1537,9 @@ function voucher_public_label(array $v): string
     if ($v['type'] === 'fixed') {
         return 'Giảm ' . currency() . money($v['value']);
     }
+    if ($v['type'] === 'discount_item') {
+        return 'Giảm ' . currency() . money($v['value']) . ' mỗi ly ' . voucher_item_names($v);
+    }
     if ($v['type'] === 'buy_x_get_y') {
         return 'Mua ' . voucher_buy_x_terms($v)[0] . ' tặng ' . voucher_reward_text($v);
     }
@@ -1141,6 +1548,19 @@ function voucher_public_label(array $v): string
     }
     $types = voucher_types();
     return $types[$v['type']]['label'] ?? $v['type'];
+}
+
+/** Tên các món được giảm, vd "Hồng Trà Tuổi Thơ, Trà Đào". */
+function voucher_item_names(array $v): string
+{
+    $ids = voucher_item_ids($v);
+    if ($ids === []) {
+        return '';
+    }
+    $marks = implode(',', array_fill(0, count($ids), '?'));
+    $st = db()->prepare("SELECT COALESCE(NULLIF(name_vi, ''), name) FROM products WHERE id IN ($marks) ORDER BY sort_order, id");
+    $st->execute($ids);
+    return implode(', ', $st->fetchAll(PDO::FETCH_COLUMN));
 }
 
 /** Mua X tặng Y: [X, Y] (Y = tổng số ly "Miễn phí ly giá thấp nhất" mỗi lần). */
@@ -1231,6 +1651,9 @@ function voucher_public_headline(array $v): array
     if ($v['type'] === 'percent') {
         return ['Ưu đãi đơn hàng', 'Giảm', (int)$v['value'] . '%'];
     }
+    if ($v['type'] === 'discount_item') {
+        return ['Giảm theo món', 'Giảm', money((int)$v['value']) . currency() . '/ly'];
+    }
     return ['Ưu đãi đơn hàng', 'Giảm', money((int)$v['value']) . currency()];
 }
 /** Dòng phụ dưới tiêu đề: giảm tối đa + đơn tối thiểu (Mua X tặng Y: cách tặng). */
@@ -1245,6 +1668,9 @@ function voucher_public_subtitle(array $v): string
     }
     if ($v['type'] === 'percent' && $v['max_discount'] !== null) {
         $parts[] = 'Tối đa ' . currency() . money($v['max_discount']);
+    }
+    if ($v['type'] === 'discount_item') {
+        $parts[] = 'Áp dụng cho ' . voucher_item_names($v);
     }
     $parts[] = (int)$v['min_order'] > 0 ? 'Đơn từ ' . currency() . money($v['min_order']) : 'Áp dụng mọi đơn hàng';
     return implode(' · ', $parts);
@@ -1284,6 +1710,16 @@ function voucher_public_conditions(array $v): array
     if ($v['type'] === 'gift') {
         $lines[] = 'Được tặng ' . voucher_reward_text($v) . ' khi đơn đạt mức tối thiểu';
     }
+    if ($v['type'] === 'discount_item') {
+        $lines[] = 'Mỗi ly được giảm ' . currency() . money($v['value']) . ': ' . voucher_item_names($v);
+        $lines[] = 'Không giảm topping và ly trong combo, chưa áp dụng cho đơn nhóm';
+        if ($v['max_discount'] !== null) {
+            $lines[] = 'Giảm tối đa ' . currency() . money($v['max_discount']) . ' mỗi đơn';
+        }
+        if (!(int)($v['with_promo'] ?? 1)) {
+            $lines[] = 'Không dùng chung với ưu đãi Mua 4 tặng 1 và mini-game';
+        }
+    }
     $lines[] = 'Đối tượng: ' . ($audiences[$v['audience']] ?? $v['audience']);
     if ($v['audience'] !== 'all') {
         $lines[] = 'Mỗi khách dùng ' . (int)$v['per_user_limit'] . ' lần';
@@ -1317,243 +1753,202 @@ function voucher_public_hint(array $v, array $check, int $subtotal, int $promoDi
     return rtrim(voucher_error_text((string)$check['error']), '.');
 }
 
-/** Hộp mã ưu đãi trong khối "Ưu đãi" của giỏ hàng: nhập mã hoặc chọn từ Ví ưu đãi / Hệ thống. Trả '' khi voucher tắt. */
-function voucher_cart_box(array $summary): string
+/**
+ * Hộp mã ưu đãi trong khối "Ưu đãi" của giỏ hàng: nhập mã hoặc chọn từ Ví ưu đãi / Hệ thống. Trả '' khi voucher tắt.
+ * Đơn nhóm truyền thêm $cart (giỏ của phòng) và $groupId (mã công khai của phòng).
+ */
+function voucher_cart_box(array $summary, ?array $cart = null, string $groupId = ''): string
 {
     if (!voucher_enabled() || !voucher_tables_ready()) {
         return '';
     }
     $entries = $summary['vouchers'] ?? [];
     $applied = array_values(array_filter($entries, fn($entry) => !empty($entry['ok'])));
-    $maxCodes = voucher_max_per_order();
-    $canAdd = count($entries) < $maxCodes;
     $action = base_url('actions/apply_voucher.php');
     $member = function_exists('hym_current_member') ? hym_current_member() : null;
     $memberId = $member ? (int)$member['id'] : 0;
-    $subtotal = (int)round(cart_subtotal($_SESSION['cart'] ?? []));
+    $subtotal = (int)round(cart_subtotal($cart ?? ($_SESSION['cart'] ?? [])));
     $promo = (int)round((float)($summary['promo_discount'] ?? 0));
-    $lists = $canAdd ? voucher_cart_lists($memberId, $subtotal, $promo, $applied) : ['wallet' => [], 'system' => []];
+    // Luôn dựng danh sách, kể cả khi đã đủ số mã: khách ngưng áp dụng ngay trên thẻ mã.
+    // Mã tự áp nhường chỗ cho mã khách chọn nên không dùng để khóa các mã khác.
+    $chosen = array_values(array_filter($applied, fn($entry) => empty($entry['auto'])));
+    $lists = voucher_cart_lists($memberId, $subtotal, $promo, $chosen, $cart);
+    if ($groupId !== '') {
+        foreach ($lists as $name => $rows) {
+            $lists[$name] = array_values(array_filter($rows, fn($row) => $row['type'] !== 'discount_item'));
+        }
+    }
+    // Các mã đang nằm trong đơn, tra theo mã (kể cả mã đang chưa đạt điều kiện).
+    $entryByCode = array_column($entries, null, 'code');
+    $groupField = $groupId !== '' ? '<input type="hidden" name="group_id" value="' . e($groupId) . '">' : '';
     $loginUrl = base_url('member/index.php');
 
-    // Icon nét mảnh cho thẻ mã.
-    $svg = function (string $path, int $size): string {
-        return '<svg width="' . $size . '" height="' . $size . '" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="' . $path . '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    };
-    $ticketPath = 'M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4V6Z M14 6v2 M14 11v2 M14 16v2';
-    $clockPath = 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 7v5l3 2';
-
-    // Một danh sách thẻ mã ("Ưu đãi dành cho bạn"). $prefix giữ id ô điều kiện không trùng giữa Ví và Hệ thống.
-    $renderList = function (array $rows, string $empty, string $title, string $prefix) use ($subtotal, $promo, $svg, $ticketPath, $clockPath) {
-        $html = '<div class="vb-panel-head">';
-        $html .= '<strong>' . $svg($ticketPath, 18) . ' ' . e($title) . '</strong>';
-        $html .= '<span>' . count($rows) . ' ưu đãi</span>';
-        $html .= '</div>';
-        if (!$rows) {
-            return $html . '<p class="vb-empty">' . e($empty) . '</p>';
+    // Dòng hạn dùng: còn từ 30 ngày trở xuống thì đếm ngày, xa hơn thì ghi ngày hạn.
+    $expiry = function ($endAt): string {
+        if ($endAt === null) {
+            return 'Không giới hạn hạn dùng';
         }
+        $end = new DateTime((string)$endAt, new DateTimeZone('Asia/Ho_Chi_Minh'));
+        $days = max(1, (int)ceil(($end->getTimestamp() - time()) / 86400));
+        return $days <= 30 ? 'Hết hạn sau ' . $days . ' ngày' : 'HSD ' . voucher_public_time($endAt, 'd/m/Y');
+    };
+
+    // Ô "Áp dụng" của mã đang dùng: hiển thị mờ, bấm lần nữa là ngưng áp dụng.
+    $appliedButton = function (string $code) use ($entryByCode): string {
+        // Mã tự áp không bỏ tay được: bỏ món khỏi giỏ thì mã tự mất.
+        if (!empty($entryByCode[$code]['auto'])) {
+            return '<button class="vb-use is-applied" type="button" disabled>Tự động</button>';
+        }
+        return '<button class="vb-use is-applied" type="submit" name="remove_code" value="' . e($code) . '"'
+            . ' title="Bấm để ngưng áp dụng" aria-pressed="true" formnovalidate>Áp dụng</button>';
+    };
+    // Dòng trạng thái của mã đang dùng: "Đang dùng", hoặc lý do mã tạm chưa được tính.
+    $appliedNote = function (array $entry): string {
+        if (!$entry['ok']) {
+            return voucher_error_text((string)$entry['error']);
+        }
+        return empty($entry['auto']) ? 'Đang dùng' : 'Tự động áp dụng';
+    };
+
+    // Một danh sách thẻ mã: bên trái là tên ưu đãi, mã, hạn dùng (kèm lý do nếu chưa dùng được); bên phải là ô "Áp dụng".
+    $renderList = function (array $rows, string $empty) use ($subtotal, $promo, $expiry, $entryByCode, $appliedButton, $appliedNote) {
+        if (!$rows) {
+            return '<p class="vb-empty">' . e($empty) . '</p>';
+        }
+        $html = '';
         foreach ($rows as $v) {
             $ok = $v['check']['ok'];
-            $condId = 'vb-cond-' . $prefix . '-' . (int)$v['id'];
-            [$label, $lead, $big] = voucher_public_headline($v);
-            $html .= '<div class="vb-card' . ($ok ? '' : ' is-off') . '">';
-            $html .= '<div class="vb-head">';
-            $html .= '<span class="vb-label">' . $svg($ticketPath, 16) . ' ' . e($label) . '</span>';
-            $html .= '<button type="button" class="vb-cond-btn" aria-expanded="false" aria-controls="' . e($condId) . '" data-vb-cond>Điều kiện ›</button>';
-            $html .= '</div>';
-            $html .= '<div class="vb-main">';
+            $entry = $entryByCode[$v['code']] ?? null;
+            [, $lead, $big] = voucher_public_headline($v);
+            $html .= '<div class="vb-card' . ($ok || $entry ? '' : ' is-off') . '">';
             $html .= '<div class="vb-info">';
-            $html .= '<div class="vb-big' . (in_array($v['type'], ['buy_x_get_y', 'gift'], true) ? ' is-text' : '') . '"><span>' . e($lead) . '</span><strong>' . e($big) . '</strong></div>';
-            foreach (explode(' · ', voucher_public_subtitle($v)) as $i => $part) {
-                if ($i === 0 && $v['type'] === 'buy_x_get_y') {
-                    continue;
-                }
-                $html .= '<p class="vb-sub">' . e($part) . '</p>';
+            $html .= '<div class="vb-title"><strong>' . e($lead . ' ' . $big) . '</strong><span>' . e($v['code']) . '</span></div>';
+            $html .= '<p class="vb-sub">' . e($expiry($v['end_at'])) . '</p>';
+            if ($entry) {
+                $html .= '<p class="vb-why">' . e($appliedNote($entry)) . '</p>';
+            } elseif (!$ok) {
+                $html .= '<p class="vb-why">' . e(voucher_public_hint($v, $v['check'], $subtotal, $promo)) . '</p>';
             }
             $html .= '</div>';
-            if ($ok) {
+            if ($entry) {
+                $html .= $appliedButton((string)$v['code']);
+            } elseif ($ok) {
                 $html .= '<button class="vb-use" type="submit" name="pick_code" value="' . e($v['code']) . '" formnovalidate>Áp dụng</button>';
             } else {
                 $html .= '<button class="vb-use" type="button" disabled>Áp dụng</button>';
             }
             $html .= '</div>';
-            if (!$ok) {
-                $html .= '<span class="vb-why">' . e(voucher_public_hint($v, $v['check'], $subtotal, $promo)) . '</span>';
-            }
-            $html .= '<ul class="vb-cond" id="' . e($condId) . '" hidden>';
-            foreach (voucher_public_conditions($v) as $line) {
-                $html .= '<li>' . e($line) . '</li>';
-            }
-            $html .= '</ul>';
-            $html .= '<div class="vb-foot">';
-            $html .= '<div class="vb-foot-row"><strong class="vb-code">' . e($v['code']) . '</strong>';
-            $html .= '<span class="vb-meta">' . $svg($clockPath, 14) . ' ' . e($v['end_at'] === null ? 'Không giới hạn' : voucher_public_time($v['end_at'], 'd/m · H:i')) . '</span></div>';
-            if (!(int)($v['stackable'] ?? 1)) {
-                $html .= '<div class="vb-note">' . $svg('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 11v5 M12 8h.01', 14) . ' Không dùng chung mã khác</div>';
-            }
-            $html .= '</div>';
-            $html .= '</div>';
         }
         return $html;
     };
+
+    // Danh sách có mã đang dùng thì mở sẵn, để khách thấy và bấm ngưng được.
+    $openPanel = '';
+    $listedCodes = [];
+    foreach ($lists as $name => $rows) {
+        $codes = array_column($rows, 'code');
+        $listedCodes = array_merge($listedCodes, $codes);
+        if ($openPanel === '' && array_intersect($codes, array_keys($entryByCode))) {
+            $openPanel = $name;
+        }
+    }
+    // Mã đang dùng nhưng không còn trong hai danh sách (hết lượt, ngừng chạy...): hiện thẻ riêng để vẫn ngưng được.
+    // Mã tự áp không hiện thẻ riêng: tiền giảm đã ghi ở phần tổng tiền.
+    $unlisted = array_filter(
+        array_diff_key($entryByCode, array_flip($listedCodes)),
+        fn(array $entry): bool => empty($entry['auto'])
+    );
 
     ob_start(); ?>
     <?php /* VOUCHER-TEMP: nằm trong khối "Ưu đãi" (promotion_selector), ngoài form radio vì form không lồng nhau được */ ?>
     <style>
         .voucher-box { margin-top: 16px; padding-top: 14px; border-top: 1px solid #eceef2; }
         .voucher-box h3 { margin: 0 0 10px; font-size: 17px; }
-        .vb-input { display: flex; align-items: center; gap: 10px; border: 1px solid #d9dce3; border-radius: 12px; padding: 0 14px; min-height: 48px; background: #fff; }
-        .vb-input svg { flex: none; color: #b3261e; }
-        .vb-input input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 15px; padding: 12px 0; }
-        .vb-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
-        .vb-tab { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #e1e3e8; background: #f6f7f9; border-radius: 10px; padding: 8px 12px; font: inherit; cursor: pointer; color: inherit; }
-        .vb-tab svg { color: #b3261e; }
-        .vb-tab[aria-expanded="true"] { border-color: #b3261e; background: #fff5f4; }
-        .vb-apply { margin-left: auto; }
-        /* Khung danh sách "Ưu đãi dành cho bạn" */
-        .vb-panel { margin-top: 12px; display: grid; gap: 12px; max-height: 460px; overflow: auto; padding: 14px; border: 1px solid #eceef2; border-radius: 16px; background: #fff; }
+        .voucher-box.is-busy { opacity: .6; pointer-events: none; }
+        .vb-input { display: flex; align-items: center; gap: 8px; border: 1px solid #c4c4c4; border-radius: 8px; padding: 0 4px 0 14px; min-height: 44px; background: #fff; }
+        .vb-input:focus-within { border-color: #b71c1c; }
+        .vb-input input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 15px; padding: 11px 0; }
+        .vb-search { flex: none; border: 0; border-radius: 6px; padding: 0 8px; background: none; color: #b71c1c; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+        .vb-search:hover { background: #fff5f5; }
+        /* Ô còn trống thì nút xám, bấm không ăn (không dùng disabled để trình duyệt tắt JavaScript vẫn gửi được). */
+        .vb-input input:placeholder-shown ~ .vb-search { color: #bdbdbd; pointer-events: none; }
+        .vb-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+        .vb-tab { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border: 1px solid #eaeaea; background: #fff; border-radius: 8px; padding: 8px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; color: inherit; }
+        .vb-tab svg { flex: none; color: #b71c1c; }
+        .vb-tab .vb-chevron { color: inherit; transition: transform .2s ease; }
+        .vb-tab:hover, .vb-tab[aria-expanded="true"] { border-color: #b71c1c; background: #fff5f5; }
+        .vb-tab[aria-expanded="true"] .vb-chevron { transform: rotate(180deg); }
+        /* Thắng luật chung cỡ chữ nút của app.css. */
+        .front-body .container button.vb-tab { font-size: 14px; white-space: nowrap; }
+        .front-body .container button.vb-search { font-size: 14px; white-space: nowrap; }
+        /* Khung xổ danh sách mã: nền xám, mỗi mã là một thẻ trắng */
+        .vb-panel { margin-top: 8px; display: grid; gap: 8px; max-height: 320px; overflow: auto; padding: 8px; border-radius: 8px; background: #f5f5f5; }
         .vb-panel[hidden] { display: none; }
-        .vb-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-        .vb-panel-head strong { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; }
-        .vb-panel-head strong svg { color: #c62832; }
-        .vb-panel-head span { color: #6b7288; font-size: 13px; }
 
-        /* Thẻ mã: thẻ trắng bo góc, vạch đứt có hai vết khuyết hai bên */
-        .vb-panel { background: #f4f5f7; border-color: #eceef2; }
-        .vb-card { --vb-bg: #f4f5f7; position: relative; background: #fff; border-radius: 14px; box-shadow: 0 1px 3px rgba(20, 24, 40, .06); overflow: hidden; }
-        .vb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px 0; }
-        .vb-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: #c9692a; }
-        .vb-label svg { flex: none; }
-        .vb-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px 14px; }
-        .vb-info { flex: 1; min-width: 0; }
-        .vb-big { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; line-height: 1.1; }
-        .vb-big span { font-size: 16px; font-weight: 600; color: #1f2430; }
-        .vb-big strong { font-size: 34px; font-weight: 800; color: #c9692a; letter-spacing: -.5px; }
-        .vb-big.is-text { flex-wrap: nowrap; }
-        .vb-big.is-text strong { font-size: 22px; letter-spacing: 0; white-space: nowrap; }
-        .vb-sub { margin: 4px 0 0; font-size: 13px; color: #5b6277; }
-        .vb-use { flex: none; border: 0; border-radius: 12px; padding: 12px 18px; background: #b3262d; color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 14px -8px rgba(179, 38, 45, .8); }
-        .vb-use:hover:not(:disabled) { background: #9c2026; }
-        .vb-use:focus-visible { outline: 2px solid #b3262d; outline-offset: 2px; }
-        .vb-use:disabled { background: #d0d5dd; box-shadow: none; cursor: not-allowed; }
-        .vb-cond-btn { border: 0; background: none; padding: 2px 0; color: #4a5068; font: inherit; font-size: 13px; cursor: pointer; }
-        .vb-cond-btn:hover { color: #1f2430; }
-        .vb-cond { margin: 0 16px 12px; padding: 8px 10px 8px 26px; background: #f7f8fa; border-radius: 8px; font-size: 13px; color: #3d4560; display: grid; gap: 3px; }
-        .vb-cond[hidden] { display: none; }
-        .vb-why { display: block; padding: 0 16px 10px; font-size: 13px; color: #c62832; font-weight: 600; }
-        .vb-foot { position: relative; display: grid; gap: 6px; padding: 12px 16px 12px; border-top: 1.5px dashed #dfe2e8; }
-        .vb-foot::before, .vb-foot::after { content: ""; position: absolute; top: -8px; width: 16px; height: 16px; border-radius: 50%; background: var(--vb-bg); }
-        .vb-foot::before { left: -8px; }
-        .vb-foot::after { right: -8px; }
-        .vb-foot-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-        .vb-code { font-size: 12px; letter-spacing: .3px; color: #1f2430; overflow-wrap: anywhere; }
-        .vb-meta { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #6b7288; white-space: nowrap; }
-        .vb-note { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #6b7288; }
-        .vb-meta svg, .vb-note svg { flex: none; }
-        .vb-card.is-off .vb-big strong, .vb-card.is-off .vb-label { color: #9aa0b0; }
-        .vb-card.is-off .vb-big span, .vb-card.is-off .vb-sub { color: #8a90a2; }
-        .vb-empty { margin: 0; color: #6b7288; }
-        @media (max-width: 420px) {
-            .vb-big strong { font-size: 28px; }
-            .vb-use { padding: 10px 14px; }
-        }
-        .vb-applied { display: grid; gap: 14px; padding: 6px 8px 0 0; margin-bottom: 12px; }
-        .vb-active { position: relative; display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid #f0d2cf; background: #fff8f7; border-radius: 10px; padding: 8px 12px; }
-        .vb-active.is-off { border-color: #dcdfe5; background: #f7f8fa; }
-        .vb-active p { margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; }
-        .vb-remove { position: absolute; top: -11px; right: -9px; display: inline-flex; align-items: center; justify-content: center; width: 3vh; height: 3vh; padding: 0; border: 2px solid #fff; border-radius: 50%; background: #e5322d; color: #fff; cursor: pointer; box-shadow: 0 3px 8px -2px rgba(179, 38, 45, .55); transition: transform .15s ease, background .15s ease; }
-        /* Thắng luật chung ".front-body .container :is(button, .btn) { min-height: 44px }" của app.css. */
-        .front-body .container button.vb-remove { min-height: 0; min-width: 0; white-space: nowrap; }
-        .vb-remove svg { width: 12px; height: 12px; }
-        .vb-remove:hover { background: #c4231e; transform: scale(1.1); }
-        .vb-remove:active { transform: scale(.94); }
-        .vb-remove:focus-visible { outline: 2px solid #b3261e; outline-offset: 2px; }
-        @media (max-width: 480px) { .vb-apply { margin-left: 0; width: 100%; } }
+        /* Thẻ mã: vạch chấm ngăn ô "Áp dụng", hai vết khuyết trên và dưới vạch */
+        .vb-card { position: relative; display: flex; min-height: 60px; border-radius: 8px; background: #fff; }
+        .vb-card::before, .vb-card::after { content: ""; position: absolute; z-index: 1; right: 78px; width: 12px; height: 6px; background: #f5f5f5; }
+        .vb-card::before { top: 0; border-radius: 0 0 12px 12px; }
+        .vb-card::after { bottom: 0; border-radius: 12px 12px 0 0; }
+        .vb-info { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 8px 12px; }
+        .vb-title { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 8px; }
+        .vb-title strong { font-size: 16px; font-weight: 700; color: #b71c1c; }
+        .vb-title span { font-size: 12px; color: #6b7280; overflow-wrap: anywhere; }
+        .vb-sub, .vb-why { margin: 0; font-size: 12px; line-height: 1.45; color: #6b7280; }
+        .vb-why { color: #b71c1c; font-weight: 700; }
+        /* Thắng luật chung cỡ chữ nút của app.css. */
+        .front-body .container button.vb-use { flex: none; width: 84px; min-width: 0; margin: 0; padding: 0 4px; border: 0; border-left: 2px dotted #e2e2e2; border-radius: 0 8px 8px 0; background: linear-gradient(135deg, #fbbf24 0%, #f97316 100%) border-box; color: #fff; font: inherit; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+        .front-body .container button.vb-use:hover:not(:disabled) { background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%) border-box; }
+        .front-body .container button.vb-use:focus-visible { outline: 2px solid #b71c1c; outline-offset: 2px; }
+        .front-body .container button.vb-use:disabled { opacity: .5; cursor: not-allowed; }
+        .vb-card.is-off .vb-title, .vb-card.is-off .vb-sub { opacity: .55; }
+        .vb-empty { margin: 0; padding: 8px 0; text-align: center; color: #6b7280; }
+        @media (max-width: 420px) { .front-body .container button.vb-tab { gap: 4px; padding: 8px 4px; font-size: 13px; } }
+        .front-body .container button.vb-use.is-applied { opacity: .5; }
     </style>
     <div class="voucher-box">
-        <h3>Mã ưu đãi</h3>
-        <?php if ($entries): ?>
-            <form method="post" action="<?= e($action) ?>" class="vb-applied">
-                <?= csrf_field() ?><input type="hidden" name="action" value="remove">
-                <?php foreach ($entries as $entry): ?>
-                    <div class="vb-active<?= $entry['ok'] ? '' : ' is-off' ?>">
-                        <p>
-                            Đang dùng mã <strong><?= e($entry['code']) ?></strong>
-                            <?php if ($entry['ok'] && (int)$entry['discount'] > 0): ?>
-                                · giảm <strong><?= e(currency()) ?><?= money($entry['discount']) ?></strong>
-                            <?php elseif ($entry['ok']): ?>
-                                · <?= empty($entry['pending']) ? 'tặng quà' : '<span class="promotion-help">hãy chọn quà bên dưới</span>' ?>
-                            <?php else: ?>
-                                · <span class="promotion-help"><?= e(voucher_error_text((string)$entry['error'])) ?></span>
-                            <?php endif; ?>
-                        </p>
-                        <button class="vb-remove" type="submit" name="remove_code" value="<?= e($entry['code']) ?>" title="Bỏ mã" aria-label="Bỏ mã <?= e($entry['code']) ?>"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+        <h3>Mã giảm giá</h3>
+            <?php foreach ($entries as $entry): ?>
+                <?= voucher_gift_picker_html($entry, $action, $groupField) ?>
+            <?php endforeach; ?>
+            <form method="post" action="<?= e($action) ?>" data-voucher-box>
+                <?= csrf_field() ?><?= $groupField ?><input type="hidden" name="action" value="apply">
+                <div class="vb-input">
+                    <input name="voucher_code" maxlength="50" autocomplete="off" spellcheck="false" placeholder="Nhập mã giảm giá..." aria-label="Mã giảm giá">
+                    <button class="vb-search" type="submit">Tìm kiếm</button>
+                </div>
+                <div class="vb-actions">
+                    <button type="button" class="vb-tab" aria-expanded="<?= $openPanel === 'wallet' ? 'true' : 'false' ?>" aria-controls="vb-wallet" data-vb-tab>
+                        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h12a2 2 0 0 1 2 2v1h-6a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h6v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm8 5h8v4h-8v-4Zm3.5 2h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        Ví của tôi
+                        <svg class="vb-chevron" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                    <button type="button" class="vb-tab" aria-expanded="<?= $openPanel === 'system' ? 'true' : 'false' ?>" aria-controls="vb-system" data-vb-tab>
+                        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v4H3V8Zm2 4v9h14v-9M12 8v13M12 8C8 8 7 3 9.5 3S12 8 12 8Zm0 0c4 0 5-5 2.5-5S12 8 12 8Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        Kho voucher
+                        <svg class="vb-chevron" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                </div>
+                <?php foreach ($unlisted as $code => $entry): ?>
+                    <div class="vb-card">
+                        <div class="vb-info">
+                            <div class="vb-title"><strong><?= e($code) ?></strong></div>
+                            <p class="vb-why"><?= e($appliedNote($entry)) ?></p>
+                        </div>
+                        <?= $appliedButton((string)$code) ?>
                     </div>
                 <?php endforeach; ?>
-            </form>
-            <?php foreach ($entries as $entry): ?>
-                <?= voucher_gift_picker_html($entry, $action) ?>
-            <?php endforeach; ?>
-        <?php endif; ?>
-        <?php if ($canAdd): ?>
-            <form method="post" action="<?= e($action) ?>" data-voucher-box>
-                <?= csrf_field() ?><input type="hidden" name="action" value="apply">
-                <label class="vb-input">
-                    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8L3 12Z M7.5 8.5h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    <input name="voucher_code" maxlength="50" autocomplete="off" spellcheck="false" placeholder="Nhập mã ưu đãi" aria-label="Mã ưu đãi">
-                </label>
-                <div class="vb-actions">
-                    <button type="button" class="vb-tab" aria-expanded="false" aria-controls="vb-wallet" data-vb-tab>
-                        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h15a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7Zm0 0 12-3v3M16 13.5h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        Ví ưu đãi<?= $memberId > 0 ? ' (' . count($lists['wallet']) . ')' : '' ?>
-                    </button>
-                    <button type="button" class="vb-tab" aria-expanded="false" aria-controls="vb-system" data-vb-tab>
-                        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        Hệ thống (<?= count($lists['system']) ?>)
-                    </button>
-                    <button class="btn primary vb-apply" type="submit">Áp dụng</button>
-                </div>
-                <div class="vb-panel" id="vb-wallet" hidden>
-                    <?php if ($memberId > 0): ?>
-                        <?= $renderList($lists['wallet'], 'Ví của bạn chưa có mã ưu đãi.', 'Ví ưu đãi của bạn', 'wallet') ?>
+                <div class="vb-panel" id="vb-wallet"<?= $openPanel === 'wallet' ? '' : ' hidden' ?>>
+                    <?php if ($memberId > 0 || $lists['wallet']): ?>
+                        <?= $renderList($lists['wallet'], 'Ví của bạn chưa có mã ưu đãi.') ?>
                     <?php else: ?>
                         <p class="vb-empty">Đăng nhập để xem ví ưu đãi của bạn. <a href="<?= e($loginUrl) ?>">Đăng nhập</a></p>
                     <?php endif; ?>
                 </div>
-                <div class="vb-panel" id="vb-system" hidden>
-                    <?= $renderList($lists['system'], 'Hiện chưa có mã ưu đãi nào.', 'Ưu đãi dành cho bạn', 'system') ?>
+                <div class="vb-panel" id="vb-system"<?= $openPanel === 'system' ? '' : ' hidden' ?>>
+                    <?= $renderList($lists['system'], 'Hiện chưa có mã ưu đãi nào.') ?>
                 </div>
             </form>
-            <script>
-                (function () {
-                    var box = document.currentScript.parentElement.querySelector('[data-voucher-box]');
-                    if (!box) return;
-                    var tabs = box.querySelectorAll('[data-vb-tab]');
-                    tabs.forEach(function (tab) {
-                        tab.addEventListener('click', function () {
-                            var open = tab.getAttribute('aria-expanded') !== 'true';
-                            // Mở một danh sách thì đóng danh sách còn lại.
-                            tabs.forEach(function (other) {
-                                other.setAttribute('aria-expanded', 'false');
-                                document.getElementById(other.getAttribute('aria-controls')).hidden = true;
-                            });
-                            tab.setAttribute('aria-expanded', open ? 'true' : 'false');
-                            document.getElementById(tab.getAttribute('aria-controls')).hidden = !open;
-                        });
-                    });
-                    // Nút "Điều kiện" trên thẻ: mở / đóng danh sách điều kiện của thẻ đó.
-                    box.addEventListener('click', function (event) {
-                        var button = event.target.closest('[data-vb-cond]');
-                        if (!button) return;
-                        var list = document.getElementById(button.getAttribute('aria-controls'));
-                        var open = button.getAttribute('aria-expanded') !== 'true';
-                        button.setAttribute('aria-expanded', open ? 'true' : 'false');
-                        button.textContent = open ? 'Ẩn điều kiện ‹' : 'Điều kiện ›';
-                        list.hidden = !open;
-                    });
-                })();
-            </script>
-        <?php endif; ?>
-        <p class="promotion-help">Mã ưu đãi dùng cùng lúc với ưu đãi bên trên. <?php if ($maxCodes > 1): ?>Mỗi đơn dùng tối đa <?= $maxCodes ?> mã nếu các mã cho phép dùng chung.<?php else: ?>Mỗi đơn dùng 1 mã.<?php endif; ?></p>
     </div>
     <?php
     return ob_get_clean();

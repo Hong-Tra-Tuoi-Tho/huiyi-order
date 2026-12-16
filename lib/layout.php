@@ -8,7 +8,7 @@ function front_header(string $title = ''): void
     $frontMember = function_exists('hym_current_member') ? hym_current_member() : null;
     $memberName = trim((string)($frontMember['display_name'] ?? ''));
     $memberLabel = $memberName !== '' ? mt('member_entry_named', ['name' => $memberName]) : mt('member_entry');
-    $assetVersion = '19.15.24';
+    $assetVersion = '19.15.29';
     $gameBalance = minigame_enabled() ? game_wallet_balance() : 0;
     $groupContext = $GLOBALS['hyg_context'] ?? null;
     // Group checkout sets only hyg_header_room, so the header cart shows the group cart without full group mode.
@@ -49,8 +49,8 @@ function front_header(string $title = ''): void
         <link rel="apple-touch-icon" href="<?= e(base_url('assets/icons/apple-touch-icon.png?v=19')) ?>">
         <link rel="manifest" href="<?= e(base_url('manifest.webmanifest?v=19')) ?>">
         <link rel="stylesheet" href="<?= e(base_url('assets/css/app.css?v=' . $assetVersion)) ?>">
-        <link rel="stylesheet" href="<?= e(base_url('assets/css/group-order.css?v=19.8.34')) ?>">
-        <link rel="stylesheet" href="<?= e(base_url('assets/css/member.css?v=19.8.9')) ?>">
+        <link rel="stylesheet" href="<?= e(base_url('assets/css/group-order.css?v=19.8.59')) ?>">
+        <link rel="stylesheet" href="<?= e(base_url('assets/css/member.css?v=19.9.0')) ?>">
         <link rel="stylesheet" href="<?= e(base_url('assets/css/footer.css?v=1.0.4')) ?>">
         <link rel="stylesheet" href="<?= e(base_url('assets/css/header.css?v=1.0.8')) ?>">
         <link rel="stylesheet" href="<?= e(base_url('assets/css/front-buttons.css?v=9')) ?>">
@@ -286,11 +286,12 @@ function front_header(string $title = ''): void
         </footer>
 
 
-        <script src="<?= e(base_url('assets/js/app.js?v=19.15.6')) ?>"></script><?php if (!empty($GLOBALS['hyg_qr_page'])): ?><script src="<?= e(base_url('assets/vendor/huiyi-qrcode.js?v=19.8.0')) ?>"></script>
-            <script src="<?= e(base_url('assets/js/group-qr.js?v=19.8.5')) ?>"></script><?php endif; ?><script src="<?= e(base_url('assets/js/group-order.js?v=19.8.6.8')) ?>"></script>
-        <script src="<?= e(base_url('assets/js/promotion.js?v=19.9.2')) ?>"></script>
+        <script src="<?= e(base_url('assets/js/app.js?v=19.15.8')) ?>"></script><?php if (!empty($GLOBALS['hyg_qr_page'])): ?><script src="<?= e(base_url('assets/vendor/huiyi-qrcode.js?v=19.8.0')) ?>"></script>
+            <script src="<?= e(base_url('assets/js/group-qr.js?v=19.8.5')) ?>"></script><?php endif; ?><script src="<?= e(base_url('assets/js/group-order.js?v=19.8.7.4')) ?>"></script>
+        <script src="<?= e(base_url('assets/js/promotion.js?v=19.9.7')) ?>"></script>
+        <script src="<?= e(base_url('assets/js/voucher-box.js?v=4')) ?>"></script>
         <script src="<?= e(base_url('assets/js/game-entry.js?v=19.9.1')) ?>"></script>
-        <?php if (function_exists('htk_picker_active') && htk_picker_active()): ?><script src="<?= e(base_url('assets/js/tracking-picker.js?v=1.1.0')) ?>" defer></script>
+        <?php if (function_exists('htk_picker_active') && htk_picker_active()): ?><?= atr_script() ?><script src="<?= e(base_url('assets/js/tracking-picker.js?v=1.2.0')) ?>" defer></script>
         <?php elseif (function_exists('htk_enabled') && htk_enabled() && htk_current_page_code() !== ''): ?><script src="<?= e(base_url('assets/js/tracker.js?v=2.0.0')) ?>" data-config="<?= e(json_encode(htk_js_config(), JSON_UNESCAPED_SLASHES)) ?>" defer></script><?php endif; ?>
     </body>
 
@@ -333,8 +334,8 @@ function front_header(string $title = ''): void
         <link rel="icon" type="image/png" href="<?= e(base_url('assets/icons/favicon.png?v=19')) ?>">
         <link rel="apple-touch-icon" href="<?= e(base_url('assets/icons/apple-touch-icon.png?v=19')) ?>">
         <link rel="manifest" href="<?= e(base_url('admin/manifest.webmanifest?v=19.1')) ?>">
-        <link rel="stylesheet" href="<?= e(base_url('assets/css/app.css?v=19.15.3')) ?>">
-        <link rel="stylesheet" href="<?= e(base_url('assets/css/group-order.css?v=19.8.34')) ?>">
+        <link rel="stylesheet" href="<?= e(base_url('assets/css/app.css?v=19.15.29')) ?>">
+        <link rel="stylesheet" href="<?= e(base_url('assets/css/group-order.css?v=19.8.59')) ?>">
         <link rel="stylesheet" href="<?= e(base_url('assets/css/dispatch.css?v=19.8.0')) ?>">
         <link rel="stylesheet" href="<?= e(base_url('assets/css/admin-shell.css?v=19.14.5')) ?>">
         <link rel="stylesheet" href="<?= e(base_url('assets/css/admin-ui.css?v=19.14.4')) ?>">
@@ -376,11 +377,11 @@ function front_header(string $title = ''): void
                             function admin_footer(): void
                             { ?>
             </main>
-            <script src="<?= e(base_url('assets/js/app.js?v=19.15.6')) ?>"></script>
+            <script src="<?= e(base_url('assets/js/app.js?v=19.15.8')) ?>"></script>
             <script src="<?= e(base_url('assets/js/admin-shell.js?v=19.14.5')) ?>"></script>
             <script src="<?= e(base_url('assets/js/admin-tables.js?v=19.14.5')) ?>" defer></script><?php if (!admin_is_embed()) hqp_ui_config('admin'); ?>
             <?php /* Công cụ chọn phần tử: admin mở một trang admin với ?tracking_picker=1 từ cửa sổ cấu hình quyền thao tác (tab Danh mục quyền). */ ?>
-            <?php if (function_exists('htk_picker_active') && htk_picker_active()): ?><script src="<?= e(base_url('assets/js/tracking-picker.js?v=1.1.0')) ?>" defer></script><?php endif; ?>
+            <?php if (function_exists('htk_picker_active') && htk_picker_active()): ?><?= atr_script() ?><script src="<?= e(base_url('assets/js/tracking-picker.js?v=1.2.0')) ?>" defer></script><?php endif; ?>
             <?php /* Làm xám hoặc ẩn các phần tử thuộc quyền thao tác mà tài khoản không có (chỉ là lớp giao diện, máy chủ vẫn kiểm tra quyền). */ ?>
             <?php if (function_exists('hrp_ui_lock_render') && !(function_exists('htk_picker_active') && htk_picker_active())) hrp_ui_lock_render(); ?>
     </body>

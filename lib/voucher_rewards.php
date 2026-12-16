@@ -198,13 +198,14 @@ function voucher_gift_pending(array $voucher, ?array $cart = null): array
 }
 
 /** Ô chọn quà ở giỏ hàng cho một mã đang áp (entry của summary['vouchers'] có 'pending'). */
-function voucher_gift_picker_html(array $entry, string $action): string
+function voucher_gift_picker_html(array $entry, string $action, string $extraFields = ''): string
 {
     if (empty($entry['pending'])) {
         return '';
     }
     $html = '<form method="post" action="' . e($action) . '" class="vb-pick">';
     $html .= csrf_field();
+    $html .= $extraFields;
     $html .= '<input type="hidden" name="action" value="pick_gift">';
     $html .= '<input type="hidden" name="pick_for" value="' . e($entry['code']) . '">';
     $html .= '<strong>🎁 Chọn quà tặng của mã ' . e($entry['code']) . '</strong>';

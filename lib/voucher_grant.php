@@ -55,12 +55,12 @@ function voucher_grant_logic(): array
 function voucher_grant_ops(): array
 {
     return [
-        'number' => ['gte' => 'từ', 'lte' => 'tối đa', 'eq' => 'bằng'],
-        'month' => ['eq' => 'là'],
-        'bool' => ['is' => 'là'],
-        'text' => ['eq' => 'là', 'contains' => 'có chứa'],
-        'list' => ['in' => 'thuộc'],
-        'date' => ['within_days' => 'trong N ngày gần đây', 'older_days' => 'cách đây hơn N ngày', 'month_eq' => 'tháng là'],
+        'number' => ['gte' => atr('từ'), 'lte' => atr('tối đa'), 'eq' => atr('bằng')],
+        'month' => ['eq' => atr('là')],
+        'bool' => ['is' => atr('là')],
+        'text' => ['eq' => atr('là'), 'contains' => atr('có chứa')],
+        'list' => ['in' => atr('thuộc')],
+        'date' => ['within_days' => atr('trong N ngày gần đây'), 'older_days' => atr('cách đây hơn N ngày'), 'month_eq' => atr('tháng là')],
     ];
 }
 
@@ -68,12 +68,12 @@ function voucher_grant_ops(): array
 function voucher_grant_kind_labels(): array
 {
     return [
-        'number' => 'Số',
-        'month' => 'Tháng',
-        'bool' => 'Đúng / Không đúng',
-        'text' => 'Chữ',
-        'list' => 'Danh sách giá trị',
-        'date' => 'Ngày',
+        'number' => atr('Số'),
+        'month' => atr('Tháng'),
+        'bool' => atr('Đúng / Không đúng'),
+        'text' => atr('Chữ'),
+        'list' => atr('Danh sách giá trị'),
+        'date' => atr('Ngày'),
     ];
 }
 
@@ -82,9 +82,9 @@ function voucher_grant_unit_labels(): array
 {
     return [
         'none' => '',
-        'day' => 'ngày',
-        'point' => 'điểm',
-        'order' => 'đơn',
+        'day' => atr('ngày'),
+        'point' => atr('điểm'),
+        'order' => atr('đơn'),
         'currency' => currency(),
     ];
 }
@@ -100,7 +100,7 @@ function voucher_grant_label(array $field): string
 {
     $lang = function_exists('current_lang') ? current_lang() : 'vi';
     $label = trim((string)($field['label_' . $lang] ?? ''));
-    return $label !== '' ? $label : (string)$field['label_vi'];
+    return $label !== '' ? $label : atr((string)$field['label_vi']);
 }
 
 /** Đã chạy migration danh mục điều kiện theo khóa chữ chưa. */
@@ -436,17 +436,17 @@ function voucher_grant_summary(array $config): string
         $kind = $field['kind'];
         $label = voucher_grant_label($field);
         if ($kind === 'bool') {
-            $parts[] = $label . ($rule['value'] === '1' ? '' : ' (không đúng)');
+            $parts[] = $label . ($rule['value'] === '1' ? '' : ' (' . atr('không đúng') . ')');
         } elseif ($kind === 'list') {
-            $parts[] = $label . ' (' . count(explode("\n", (string)$rule['value'])) . ' giá trị)';
+            $parts[] = $label . ' (' . atr('%s giá trị', count(explode("\n", (string)$rule['value']))) . ')';
         } else {
             $unitText = voucher_grant_unit_text($field);
             $unit = $unitText !== '' ? ' ' . $unitText : '';
             $parts[] = $label . ' ' . ($ops[$kind][$rule['op']] ?? $rule['op']) . ' ' . $rule['value'] . $unit;
         }
     }
-    $text = $parts === [] ? 'Mọi tài khoản' : implode(($config['match'] ?? 'all') === 'any' ? ' hoặc ' : ' và ', $parts);
-    return $text . ' · ' . (($config['mode'] ?? 'auto') === 'once' ? 'Phát một lần' : 'Tự động');
+    $text = $parts === [] ? atr('Mọi tài khoản') : implode(($config['match'] ?? 'all') === 'any' ? ' ' . atr('hoặc') . ' ' : ' ' . atr('và') . ' ', $parts);
+    return $text . ' · ' . (($config['mode'] ?? 'auto') === 'once' ? atr('Phát một lần') : atr('Tự động'));
 }
 
 /* ------------------------------------------------------------------

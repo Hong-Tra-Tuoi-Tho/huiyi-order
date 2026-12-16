@@ -8,6 +8,7 @@ require __DIR__ . '/../lib/bootstrap.php';
 require __DIR__ . '/../lib/layout.php';
 require_once __DIR__ . '/../lib/promotion_views.php';
 require_once __DIR__ . '/../lib/order_detail_view.php';
+require_once __DIR__ . '/../lib/member_vouchers.php';
 header('Cache-Control: private, no-store');
 header('X-Robots-Tag: noindex, nofollow');
 $returnOrder = $_GET['return_order'] ?? '';
@@ -67,6 +68,14 @@ if ($member) try {
   $rewardBalance = game_wallet_balance();
 } catch (Throwable $error) {
   $rewardsFailed = true;
+}
+$voucherData = ['wallet' => [], 'system' => [], 'subtotal' => 0, 'promo' => 0, 'has_cart' => false];
+$vouchersFailed = false;
+if ($member) try {
+  $voucherData = hym_voucher_data((int)$member['id']);
+} catch (Throwable $error) {
+  $vouchersFailed = true;
+  error_log('member_vouchers: ' . $error->getMessage());
 }
 $flash = $_SESSION['member_flash'] ?? null;
 unset($_SESSION['member_flash']);
@@ -149,12 +158,39 @@ front_header($pageTitle);
       </section>
     </div>
   <?php else: ?>
-    <section class="hym-card" id="member-rewards">
-      <h2><?= e(mt('member_rewards_title')) ?></h2>
-      <p class="hym-source"><?= e(mt('member_rewards_source')) ?></p>
-      <p class="hym-note"><?= e(mt('member_rewards_hint')) ?></p>
-      <div class="hym-reward-toolbar"><strong><?= e(mt('member_draw_balance', ['chances' => (int)$rewardBalance])) ?></strong><?php if (minigame_enabled() && $rewardBalance > 0): ?><a class="btn" href="<?= e(base_url('minigame/')) ?>"><?= e(mt('member_go_draw')) ?></a><?php endif; ?></div>
-      <?php if ($rewardsFailed): ?><p class="hym-note" role="status"><?= e(mt('member_rewards_load_failed')) ?></p><?php elseif (!$rewardCoupons): ?><p class="hym-empty"><?= e(mt('member_rewards_empty')) ?></p><?php else: ?>
+    <div class="hym-tabs" role="tablist">
+      <button type="button" class="hym-tab" role="tab" id="member-tab-vouchers" aria-controls="member-rewards" aria-selected="true">
+        <?= e(mt('member_tab_vouchers')) ?>
+        <span class="hym-tab-count"><?= count($voucherData['wallet']) + count($voucherData['system']) ?></span>
+      </button>
+      <button type="button" class="hym-tab" role="tab" id="member-tab-orders" aria-controls="member-platform-orders" aria-selected="false">
+        <?= e(mt('member_tab_orders')) ?>
+        <span class="hym-tab-count"><?= count($platformOrders) ?></span>
+      </button>
+    </div>
+    <section class="hym-card" id="member-rewards" role="tabpanel" aria-labelledby="member-tab-vouchers">
+      <?php if (minigame_enabled() || $rewardBalance > 0): ?>
+        <div class="hym-reward-toolbar"><strong><?= e(mt('member_draw_balance', ['chances' => (int)$rewardBalance])) ?></strong><?php if (minigame_enabled() && $rewardBalance > 0): ?><a class="btn" href="<?= e(base_url('minigame/')) ?>"><?= e(mt('member_go_draw')) ?></a><?php endif; ?></div>
+      <?php endif; ?>
+      <?php if ($vouchersFailed): ?>
+        <p class="hym-note" role="status"><?= e(mt('member_rewards_load_failed')) ?></p>
+      <?php elseif (!$voucherData['wallet'] && !$voucherData['system']): ?>
+        <p class="hym-empty"><?= e(mt('member_vouchers_empty')) ?></p>
+      <?php else: ?>
+        <div class="hym-voucher-scroll">
+        <?php foreach (['wallet' => 'member_vouchers_mine', 'system' => 'member_vouchers_system'] as $group => $titleKey): ?>
+          <?php if ($voucherData[$group]): ?>
+            <h2 class="hym-voucher-title"><?= e(mt($titleKey)) ?></h2>
+            <div class="hym-voucher-list">
+              <?php foreach ($voucherData[$group] as $voucher): ?>
+                <?= hym_voucher_card($voucher, $voucherData) ?>
+              <?php endforeach; ?>
+            </div>
+          <?php endif; ?>
+        <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
+      <?php if (!$rewardsFailed && $rewardCoupons): ?>
 
         <!-- close-test-Hai | Danh sách thẻ khuyến mãi -->
         <!-- <div class="hym-reward-list">
@@ -167,24 +203,7 @@ front_header($pageTitle);
         </div> -->
       <?php endif; ?>
     </section>
-    <section class="hym-card" id="member-local-profile">
-      <h2><?= e(mt('member_local_profile')) ?></h2>
-      <p class="hym-source"><?= e(mt('member_local_source')) ?></p>
-      <p class="hym-note"><?= e(mt('member_local_profile_hint')) ?></p>
-      <dl class="hym-facts">
-        <div>
-          <dt><?= e(mt('member_account_phone')) ?></dt>
-          <dd><?= e($member['phone']) ?></dd>
-        </div>
-      </dl>
-      <form class="hym-form" method="post" action="<?= e(base_url('member/action.php')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="save_profile">
-        <label for="member-profile-name"><?= e(mt('member_display_name')) ?><input id="member-profile-name" name="display_name" maxlength="100" autocomplete="name" value="<?= e($member['display_name'] ?? '') ?>"></label>
-        <label for="member-profile-address"><?= e(mt('member_delivery_address')) ?> <span class="hym-optional"><?= e(mt('member_optional')) ?></span><textarea id="member-profile-address" name="delivery_address" maxlength="255" autocomplete="street-address" rows="3"><?= e($member['delivery_address'] ?? '') ?></textarea></label>
-        <button class="btn primary" type="submit"><?= e(mt('member_save_profile')) ?></button>
-      </form>
-    </section>
-    <section class="hym-card" id="member-platform-orders">
-      <h2><?= e(mt('member_platform_orders')) ?></h2>
+    <section class="hym-card" id="member-platform-orders" role="tabpanel" aria-labelledby="member-tab-orders" hidden>
       <p class="hym-source"><?= e(mt('member_platform_source')) ?></p>
       <?php if (!$platformOrders): ?><p class="hym-empty"><?= e(mt('member_platform_empty')) ?></p><?php else: ?><div class="hym-order-list">
           <?php foreach ($platformOrders as $order): ?><article class="hym-order">
@@ -209,15 +228,35 @@ front_header($pageTitle);
             </article><?php endforeach; ?>
         </div><?php endif; ?>
     </section>
+    <section class="hym-card" id="member-local-profile">
+      <h2><?= e(mt('member_local_profile')) ?></h2>
+      <p class="hym-source"><?= e(mt('member_local_source')) ?></p>
+      <p class="hym-note"><?= e(mt('member_local_profile_hint')) ?></p>
+      <dl class="hym-facts">
+        <div>
+          <dt><?= e(mt('member_account_phone')) ?></dt>
+          <dd><?= e($member['phone']) ?></dd>
+        </div>
+      </dl>
+      <form class="hym-form" method="post" action="<?= e(base_url('member/action.php')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="save_profile">
+        <label for="member-profile-name"><?= e(mt('member_display_name')) ?><input id="member-profile-name" name="display_name" maxlength="100" autocomplete="name" value="<?= e($member['display_name'] ?? '') ?>"></label>
+        <label for="member-profile-address"><?= e(mt('member_delivery_address')) ?> <span class="hym-optional"><?= e(mt('member_optional')) ?></span><textarea id="member-profile-address" name="delivery_address" maxlength="255" autocomplete="street-address" rows="3"><?= e($member['delivery_address'] ?? '') ?></textarea></label>
+        <button class="btn primary" type="submit"><?= e(mt('member_save_profile')) ?></button>
+      </form>
+    </section>
   <?php endif; ?>
 </div>
 <script>
-  // Giới hạn danh sách đơn website hiển thị 3 đơn, phần còn lại cuộn trong khung
+  // 2 tab "Mã voucher" / "Đơn hàng". Danh sách đơn chỉ hiện 3 đơn, phần còn lại cuộn trong khung.
   (function() {
+    var tabs = document.querySelectorAll('.hym-tab');
+    if (!tabs.length) return;
+
     var list = document.querySelector('#member-platform-orders .hym-order-list');
-    if (!list || list.children.length <= 3) return;
 
     function cap() {
+      // Tab đang ẩn thì chưa đo được chiều cao.
+      if (!list || list.children.length <= 3 || !list.offsetParent) return;
       list.classList.remove('is-capped');
       list.style.maxHeight = '';
       list.style.overflowY = '';
@@ -227,7 +266,25 @@ front_header($pageTitle);
       list.style.overflowY = 'auto';
       list.classList.add('is-capped');
     }
-    cap();
+
+    function show(selected) {
+      tabs.forEach(function(tab) {
+        var active = tab === selected;
+        tab.setAttribute('aria-selected', active ? 'true' : 'false');
+        document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
+      });
+      cap();
+    }
+
+    tabs.forEach(function(tab) {
+      tab.addEventListener('click', function() {
+        show(tab);
+        // Giữ tab đang mở khi tải lại trang.
+        history.replaceState(null, '', '#' + tab.getAttribute('aria-controls'));
+      });
+      if (location.hash === '#' + tab.getAttribute('aria-controls')) show(tab);
+    });
+
     window.addEventListener('resize', cap);
   })();
 </script>

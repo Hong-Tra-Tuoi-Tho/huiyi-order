@@ -99,6 +99,24 @@ function hyg_build_payment_summary(array $room, array $members, array $cart, arr
  */
 function hyg_calculate_group_coupon(array $cart, ?array $record, array $room, array $members): array
 {
+    $result = hyg_calculate_group_promo($cart, $record, $room, $members);
+    // Mã giảm giá của trưởng nhóm, dùng cùng lúc với ưu đãi như đơn lẻ. Tiền giảm chỉ trừ vào phần trưởng nhóm trả.
+    if (!function_exists('voucher_apply_to_summary')) {
+        return $result;
+    }
+    $plan = hyg_build_payment_summary($room, $members, $cart, ['discount' => 0]);
+    $hostCart = array_filter(
+        $cart,
+        fn($row) => (int)$plan['members'][(int)$row['group_member_id']]['payer_member_id'] === $plan['host_member_id']
+    );
+    return voucher_in_scope(
+        (string)($room['public_id'] ?? ''),
+        fn() => voucher_apply_to_summary($cart, $result, $hostCart, (float)$plan['host_obligation'])
+    );
+}
+/** Ưu đãi của nhóm (Mua 4 tặng 1, mã thưởng), chưa gồm mã giảm giá. */
+function hyg_calculate_group_promo(array $cart, ?array $record, array $room, array $members): array
+{
     $plan = hyg_build_payment_summary($room, $members, $cart, ['discount' => 0]);
     $giftLineKeys = null;
     if (($record['type'] ?? '') === 'game_reward') {
@@ -179,6 +197,18 @@ function hyg_room_has_payment_work(array $members): bool
 {
     foreach ($members as $member) if (in_array($member['payment_status'], ['requested', 'paid'], true) || hyg_member_ledger_amounts($member)['net_received'] > 0) return true;
     return false;
+}
+/**
+ * Danh sách thành viên trừ trưởng nhóm. Phần của trưởng nhóm được tự ghi "đã trả" lúc chốt món,
+ * không phải tiền thu của ai, nên không được dùng để chặn mở lại hay hủy nhóm.
+ */
+function hyg_members_without_host(array $room, array $members): array
+{
+    $hostId = hyg_host_member_id($room, $members);
+    return array_values(array_filter(
+        $members,
+        fn($member) => (int)$member['id'] !== $hostId
+    ));
 }
 /** Ordering expiry cannot abandon a payment already reported or received. */
 function hyg_room_payment_active(array $room, array $members = []): bool
@@ -297,6 +327,44 @@ function hyg_frozen_coupon_record(array $room, array $settlement): ?array
 function hyg_payment_quote_signature_valid(array $room, mixed $posted): bool
 {
     return is_string($posted) && preg_match('/^[a-f0-9]{64}$/D', $posted) && is_string($room['lock_signature'] ?? null) && hash_equals($room['lock_signature'], $posted);
+}
+/**
+ * Quà Mini Game trúng sau khi chốt món chỉ giảm phần trưởng nhóm phải trả; phần của thành viên khác giữ nguyên.
+ * $orderDiscount: tổng tiền giảm thật của đơn.
+ */
+function hyg_apply_late_discount(array $payment, float $orderDiscount): array
+{
+    $extra = hyg_money($orderDiscount - (float)($payment['discount'] ?? 0));
+    $hostId = (int)($payment['host_member_id'] ?? 0);
+    if ($extra <= 0 || !isset($payment['members'][$hostId])) {
+        return $payment;
+    }
+    $host = $payment['members'][$hostId];
+    $oldDue = hyg_money((float)$host['due']);
+    $take = hyg_money(min($extra, $oldDue));
+    $due = hyg_money($oldDue - $take);
+    $host['due'] = $due;
+    $host['discount'] = hyg_money((float)$host['discount'] + $take);
+    // Khoản của trưởng nhóm được tự xác nhận lúc chốt món: hạ theo số mới để không thành thu dư.
+    $selfConfirmed = $take > 0
+        && isset($host['net_received'])
+        && hyg_money((float)$host['net_received']) === $oldDue
+        && (float)($host['refunded_amount'] ?? 0) <= 0;
+    if ($selfConfirmed) {
+        $host['received_amount'] = $due;
+        $host['net_received'] = $due;
+        $host['requested_amount'] = $due;
+        $host['outstanding'] = 0.0;
+        $host['refund_due'] = 0.0;
+        $payment['received_amount'] = hyg_money((float)($payment['received_amount'] ?? $oldDue) - $take);
+        $payment['paid_amount'] = hyg_money(max(0, (float)($payment['paid_amount'] ?? 0) - $take));
+    }
+    $payment['members'][$hostId] = $host;
+    $payment['discount'] = hyg_money((float)$payment['discount'] + $extra);
+    $payment['total'] = hyg_money(max(0, (float)$payment['subtotal'] - $payment['discount']));
+    $payment['host_discount'] = hyg_money((float)($payment['host_discount'] ?? 0) + $take);
+    $payment['host_due'] = $due;
+    return $payment;
 }
 /** Administrative/order email read helper; legacy orders have no synthetic payment snapshot. */
 function hyg_order_payment_summary(array $order): ?array

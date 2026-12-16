@@ -23,7 +23,7 @@ function hgr_media_prepare_directory(): string {
     return $directory;
 }
 /** Validate every image before any settings transaction or upload move starts. */
-function hgr_media_inspect_upload(array $file): ?array {
+function hgr_media_inspect_upload(array $file,int $maximumBytes=2*1024*1024): ?array {
     $error=$file['error']??UPLOAD_ERR_NO_FILE;
     if(!is_int($error)&&!(is_string($error)&&ctype_digit($error)))throw new InvalidArgumentException('game_media_invalid');
     if((int)$error===UPLOAD_ERR_NO_FILE)return null;
@@ -31,7 +31,7 @@ function hgr_media_inspect_upload(array $file): ?array {
     $temporary=$file['tmp_name']??null;
     if(!is_string($temporary)||$temporary===''||!is_uploaded_file($temporary))throw new InvalidArgumentException('game_media_upload');
     $size=filesize($temporary);
-    if($size===false||$size<1||$size>2*1024*1024)throw new InvalidArgumentException('game_media_size');
+    if($maximumBytes<1||$size===false||$size<1||$size>$maximumBytes)throw new InvalidArgumentException('game_media_size');
     $image=@getimagesize($temporary);$extensions=[IMAGETYPE_JPEG=>'jpg',IMAGETYPE_PNG=>'png',IMAGETYPE_WEBP=>'webp'];
     if(!$image||!isset($extensions[$image[2]])||($image['mime']??'')!==['jpg'=>'image/jpeg','png'=>'image/png','webp'=>'image/webp'][$extensions[$image[2]]])throw new InvalidArgumentException('game_media_type');
     if($image[0]<1||$image[1]<1||$image[0]>4096||$image[1]>4096)throw new InvalidArgumentException('game_media_dimensions');

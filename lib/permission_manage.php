@@ -432,12 +432,30 @@ function hrp_code_slug(string $text): string
 }
 
 /**
- * Tự sinh mã quyền chưa dùng: page có dạng <tên>.view, action có dạng <khu vực của page cha>.<tên>.
- * Trùng mã thì thêm hậu tố số.
+ * Phần "hành động của nút" trong mã quyền thao tác: lấy giá trị của selector có dạng nút gửi biểu mẫu
+ * (ví dụ button[name="action"][value="status"] cho "status"). Không có selector nào như vậy thì dùng tên quyền.
  */
-function hrp_generate_code(string $guard, string $type, string $parentCode, string $name): string
+function hrp_code_action_part(array $selectors, string $name): string
 {
-    $slug = hrp_code_slug($name);
+    foreach ($selectors as $selector) {
+        $key = hrp_selector_key((string)$selector);
+        if ($key !== null && $key !== '*') {
+            $value = explode('=', $key, 2)[1];
+            if ($value !== '') {
+                return hrp_code_slug($value);
+            }
+        }
+    }
+    return hrp_code_slug($name);
+}
+
+/**
+ * Tự sinh mã quyền chưa dùng: page có dạng <tên>.view, action có dạng <khu vực của page cha>.<hành động của nút>
+ * (ví dụ order.status cho nút action=status trong chức năng order.view). Trùng mã thì thêm hậu tố số.
+ */
+function hrp_generate_code(string $guard, string $type, string $parentCode, string $name, array $selectors = []): string
+{
+    $slug = $type === 'action' ? hrp_code_action_part($selectors, $name) : hrp_code_slug($name);
     if ($type === 'action') {
         $area = explode('.', $parentCode)[0];
         $area = preg_match('/^[a-z][a-z0-9_]*$/', $area) ? $area : 'perm';
@@ -490,7 +508,7 @@ function hrp_permission_save(string $guard, int $actorId, array $input): int
         } else {
             $code = trim((string)($input['code'] ?? ''));
             if ($code === '') {
-                $code = hrp_generate_code($guard, (string)($input['type'] ?? ''), (string)($input['parent_code'] ?? ''), $nameVi);
+                $code = hrp_generate_code($guard, (string)($input['type'] ?? ''), (string)($input['parent_code'] ?? ''), $nameVi, hrp_split_lines($input['selectors'] ?? ''));
             }
             if (!preg_match('/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/D', $code)) {
                 throw new HrpError('code_invalid');
@@ -577,6 +595,189 @@ function hrp_permission_delete(string $guard, int $actorId, int $permissionId): 
 
         $delete = db()->prepare('DELETE FROM permissions WHERE guard = ? AND id = ?');
         $delete->execute([$guard, $permissionId]);
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Xuất và nhập danh mục quyền bằng file JSON
+// ---------------------------------------------------------------------------
+
+const HRP_CATALOG_FORMAT = 'hrp-permission-catalog';
+const HRP_CATALOG_VERSION = 1;
+const HRP_CATALOG_MAX_BYTES = 1000000;
+const HRP_CATALOG_MAX_ENTRIES = 500;
+
+/**
+ * Cấu trúc danh mục quyền của một guard dưới dạng mảng để mã hóa JSON.
+ * Mỗi chức năng (page) có danh sách quyền thao tác (actions) lồng bên trong; chỉ chứa dữ liệu cấu hình,
+ * không có id nội bộ, không có chức vụ hay tài khoản.
+ */
+function hrp_catalog_export(string $guard): array
+{
+    $entry = function (array $row): array {
+        return [
+            'code' => $row['code'],
+            'name_vi' => $row['name_vi'],
+            'name_en' => $row['name_en'],
+            'name_zh' => $row['name_zh'],
+            'route_path' => $row['route_path'],
+            'selectors' => $row['selectors'],
+            'sort_order' => (int)$row['sort_order'],
+        ];
+    };
+
+    $pages = [];
+    foreach (hrp_permission_tree($guard) as $page) {
+        $item = $entry($page);
+        $item['actions'] = array_map($entry, $page['actions']);
+        $pages[] = $item;
+    }
+
+    return [
+        'format' => HRP_CATALOG_FORMAT,
+        'version' => HRP_CATALOG_VERSION,
+        'guard' => $guard,
+        'exported_at' => date('c'),
+        'pages' => $pages,
+    ];
+}
+
+/** Chi tiết dòng bị lỗi khi nhập (mã quyền), để giao diện báo rõ. Gọi không tham số để đọc. */
+function hrp_import_detail(?string $set = null): string
+{
+    static $detail = '';
+    if ($set !== null) {
+        $detail = $set;
+    }
+    return $detail;
+}
+
+/**
+ * Chuyển một mục trong file JSON thành dữ liệu cho hrp_permission_save. Sai kiểu dữ liệu thì ném HrpError('import_invalid').
+ */
+function hrp_import_entry(mixed $item, string $type, ?string $parentCode): array
+{
+    if (!is_array($item) || array_is_list($item)) {
+        throw new HrpError('import_invalid');
+    }
+    $code = $item['code'] ?? null;
+    if (!is_string($code) || $code === '') {
+        throw new HrpError('import_invalid');
+    }
+    hrp_import_detail($code);
+
+    foreach (['name_vi', 'name_en', 'name_zh'] as $field) {
+        if (isset($item[$field]) && !is_string($item[$field])) {
+            throw new HrpError('import_invalid');
+        }
+    }
+    $route = $item['route_path'] ?? null;
+    if ($route !== null && !is_string($route)) {
+        throw new HrpError('import_invalid');
+    }
+    $selectors = $item['selectors'] ?? [];
+    if (!is_array($selectors) || !array_is_list($selectors)) {
+        throw new HrpError('import_invalid');
+    }
+    foreach ($selectors as $selector) {
+        if (!is_string($selector)) {
+            throw new HrpError('import_invalid');
+        }
+    }
+    $sort = $item['sort_order'] ?? 0;
+    if (!is_int($sort)) {
+        throw new HrpError('import_invalid');
+    }
+
+    return [
+        'code' => $code,
+        'type' => $type,
+        'parent_code' => $parentCode,
+        'name_vi' => $item['name_vi'] ?? '',
+        'name_en' => $item['name_en'] ?? '',
+        'name_zh' => $item['name_zh'] ?? '',
+        'route_path' => $route ?? '',
+        'selectors' => implode("\n", $selectors),
+        'sort_order' => $sort,
+    ];
+}
+
+/**
+ * Nhập danh mục quyền từ nội dung file JSON do hrp_catalog_export tạo ra. Trả về ['created' => n, 'updated' => n].
+ * Quy tắc:
+ *   - Theo mã quyền: chưa có thì thêm, đã có thì cập nhật tên, đường dẫn, selector, thứ tự. Không xóa gì (quyền không có trong file giữ nguyên).
+ *   - Mã đã có nhưng khác loại (page với action) thì từ chối cả file. Quyền cha của quyền đã có không đổi.
+ *   - Tất cả hoặc không gì cả: một mục lỗi thì không mục nào được lưu (hrp_import_detail cho biết mã bị lỗi).
+ *   - Mỗi mục đi qua hrp_permission_save nên áp dụng đủ kiểm tra: quyền quản lý, đường dẫn hợp lệ và không xung đột, selector hợp lệ.
+ * Lỗi: import_big, import_invalid, import_guard, import_type, hoặc lỗi của hrp_permission_save.
+ */
+function hrp_catalog_import(string $guard, int $actorId, mixed $json): array
+{
+    hrp_require_manager($guard, $actorId, 'role.manage');
+    hrp_import_detail('');
+
+    if (!is_string($json) || $json === '') {
+        throw new HrpError('import_invalid');
+    }
+    if (strlen($json) > HRP_CATALOG_MAX_BYTES) {
+        throw new HrpError('import_big');
+    }
+    $data = json_decode($json, true, 16);
+    if (!is_array($data) || ($data['format'] ?? null) !== HRP_CATALOG_FORMAT || ($data['version'] ?? null) !== HRP_CATALOG_VERSION) {
+        throw new HrpError('import_invalid');
+    }
+    if (($data['guard'] ?? null) !== $guard) {
+        throw new HrpError('import_guard');
+    }
+    $pages = $data['pages'] ?? null;
+    if (!is_array($pages) || !array_is_list($pages)) {
+        throw new HrpError('import_invalid');
+    }
+
+    // Dựng toàn bộ danh sách việc cần làm trước khi ghi, để dữ liệu sai bị từ chối sớm.
+    $jobs = [];
+    foreach ($pages as $page) {
+        $jobs[] = hrp_import_entry($page, 'page', null);
+        $actions = is_array($page) ? ($page['actions'] ?? []) : [];
+        if (!is_array($actions) || !array_is_list($actions)) {
+            throw new HrpError('import_invalid');
+        }
+        foreach ($actions as $action) {
+            $jobs[] = hrp_import_entry($action, 'action', (string)$page['code']);
+        }
+    }
+    if (count($jobs) > HRP_CATALOG_MAX_ENTRIES) {
+        throw new HrpError('import_big');
+    }
+    $seen = [];
+    foreach ($jobs as $job) {
+        if (isset($seen[$job['code']])) {
+            hrp_import_detail($job['code']);
+            throw new HrpError('import_invalid');
+        }
+        $seen[$job['code']] = true;
+    }
+
+    return hrp_tx(function () use ($guard, $actorId, $jobs): array {
+        $find = db()->prepare('SELECT id, type FROM permissions WHERE guard = ? AND code = ? FOR UPDATE');
+        $created = 0;
+        $updated = 0;
+
+        foreach ($jobs as $job) {
+            hrp_import_detail($job['code']);
+            $find->execute([$guard, $job['code']]);
+            $row = $find->fetch();
+            if ($row && $row['type'] !== $job['type']) {
+                throw new HrpError('import_type');
+            }
+
+            $input = $job;
+            $input['id'] = $row ? (int)$row['id'] : 0;
+            hrp_permission_save($guard, $actorId, $input);
+            $row ? $updated++ : $created++;
+        }
+        hrp_import_detail('');
+        return ['created' => $created, 'updated' => $updated];
     });
 }
 

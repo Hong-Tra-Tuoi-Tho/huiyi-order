@@ -429,12 +429,7 @@ function hyg_mutate(string $public,string $action,array $data): void {
             $members=hyg_all('SELECT * FROM group_members WHERE room_id=? ORDER BY id',[$rid]);
             // Phần của chính chủ nhóm được tự xác nhận "đã trả" lúc chốt món: không phải tiền thu của ai,
             // nên không chặn hủy nhóm. Chỉ chặn khi thành viên khác đã báo trả / đã được ghi nhận tiền.
-            $hostMemberId = hyg_host_member_id($r, $members);
-            $otherMembers = array_filter(
-                $members,
-                fn($member) => (int)$member['id'] !== $hostMemberId
-            );
-            if (hyg_room_has_payment_work($otherMembers)) {
+            if (hyg_room_has_payment_work(hyg_members_without_host($r, $members))) {
                 hyg_fail('payment_cancel_unresolved');
             }
             if(hyg_positive_int($data['revision']??null)!==(int)$r['revision'])hyg_fail('changed_reload');
@@ -443,7 +438,16 @@ function hyg_mutate(string $public,string $action,array $data): void {
             hyg_exec("UPDATE group_rooms SET status='cancelled',invite_token=NULL,lock_signature=NULL WHERE id=?",[$rid]);
         }elseif($action==='reopen'){
             if($r['status']!=='locked'||strtotime($r['expires_at'])<=time())hyg_fail('room_expired');
-            if(hyg_room_has_payment_work(hyg_all('SELECT * FROM group_members WHERE room_id=?',[$rid])))hyg_fail('payment_locked');
+            $members=hyg_all('SELECT * FROM group_members WHERE room_id=? ORDER BY id',[$rid]);
+            if(hyg_room_has_payment_work(hyg_members_without_host($r,$members)))hyg_fail('payment_locked');
+            // Xóa xác nhận tự động của trưởng nhóm; lần chốt sau sẽ ghi lại theo số tiền mới.
+            $hostId=hyg_host_member_id($r,$members);
+            $before=hyg_one('SELECT * FROM group_members WHERE id=? AND room_id=?',[$hostId,$rid]);
+            if(hyg_room_has_payment_work([$before])){
+                hyg_exec("UPDATE group_members SET payment_status='pending',payment_completed_at=NULL,payment_requested_at=NULL,payment_requested_amount=NULL,payment_confirmed_at=NULL,payment_confirmed_by_member_id=NULL,payment_confirmed_amount=NULL,payment_invalidated_at=NULL,payment_invalidation_reason='',payment_received_amount=0,payment_refunded_amount=0 WHERE id=?",[$hostId]);
+                $after=hyg_one('SELECT * FROM group_members WHERE id=?',[$hostId]);
+                hyg_payment_event($r,$before,(int)$m['id'],'amount_changed',0,gt('reopen'),$before,$after);
+            }
             hyg_exec("UPDATE group_rooms SET status='open',lock_signature=NULL,settlement_json=NULL WHERE id=?",[$rid]);
         }elseif($action==='lock'){
             hyg_open($r);if((int)($data['revision']??-1)!==(int)$r['revision'])hyg_fail('changed_reload');
@@ -452,10 +456,12 @@ function hyg_mutate(string $public,string $action,array $data): void {
             if(hgc_has_combo($cart))hgc_validate_lock($cart);
             elseif(promotion_drink_qty($cart)<hyg_min_lock_cups())hyg_fail('min_cups');
             // Đơn nhóm có combo chỉ được ưu đãi "Mua 10 nhận lượt rút thưởng" (tự áp dụng khi đủ 10 ly); bỏ ưu đãi khác đã chọn trước đó.
-            if(hgc_has_combo($cart)){$forced=minigame_enabled()&&promotion_game_qty($cart)>=10?'draw':'none';$current=promotion_room_mode($r);
+            if(hgc_has_combo($cart)){$forced=minigame_enabled()&&promotion_game_qty($cart)>=game_cups_per_chance()?'draw':'none';$current=promotion_room_mode($r);
                 if($current!==$forced&&!($current==='draw'&&$forced==='none')){hyg_exec("UPDATE group_rooms SET promotion_mode=?,coupon_code='',coupon_type='',coupon_source='',coupon_amount=0 WHERE id=?",[$forced,$rid]);$r['promotion_mode']=$forced;$r['coupon_code']='';$r['coupon_type']='';$r['coupon_source']='';$r['coupon_amount']=0;}}
             $record=promotion_group_record($r);
             $members=hyg_all('SELECT * FROM group_members WHERE room_id=? ORDER BY id',[$rid]);$coupon=hyg_calculate_group_coupon($cart,$record,$r,$members);$payment=hyg_build_payment_summary($r,$members,$cart,$coupon);$payment['frozen']=true;
+            // Mã giảm giá không còn dùng được hoặc còn quà chưa chọn: chưa cho chốt, giống nút đặt hàng ở giỏ cá nhân.
+            if(function_exists('voucher_summary_blocked')&&voucher_summary_blocked($coupon))hyg_fail('coupon_changed');
             $promotion=promotion_room_choice($r,$cart);
             $settlement=['version'=>2,'payment'=>$payment,'coupon'=>$coupon,'coupon_record'=>$record,'coupon_rule'=>'group_min_base_per_5_v1','promotion'=>$promotion];
             hyg_exec("UPDATE group_rooms SET status='locked',payment_expires_at=DATE_ADD(NOW(),INTERVAL 24 HOUR),lock_signature=?,settlement_json=? WHERE id=?",[hyg_fingerprint($cart,$coupon,$payment,$promotion),json_encode($settlement,JSON_UNESCAPED_UNICODE|JSON_PRESERVE_ZERO_FRACTION|JSON_THROW_ON_ERROR),$rid]);
@@ -540,6 +546,18 @@ function hyg_store_order_payment_summary(array $r,int $orderId,?string $payChoic
     // The host picked transfer or cash on the checkout page: the saved snapshot shows that choice, not the one stored when the room was quoted.
     $hostId=(int)($payment['host_member_id']??0);
     if(in_array($payChoice,['transfer','cash'],true)&&isset($payment['members'][$hostId]))$payment['members'][$hostId]['method']=$payChoice==='cash'?'cash':'bank_transfer';
+    // Quà Mini Game trúng sau khi chốt món: bản chụp thanh toán và sổ thu của trưởng nhóm phải theo số tiền thật của đơn.
+    $order=hyg_one('SELECT discount_amount FROM orders WHERE id=?',[$orderId]);
+    $receivedBefore=(float)($payment['members'][$hostId]['net_received']??0);
+    $payment=hyg_apply_late_discount($payment,(float)($order['discount_amount']??0));
+    $lowered=hyg_money($receivedBefore-(float)($payment['members'][$hostId]['net_received']??0));
+    if($lowered>0){
+        $before=hyg_one('SELECT * FROM group_members WHERE id=? AND room_id=? FOR UPDATE',[$hostId,$r['id']]);
+        $due=$payment['members'][$hostId]['due'];
+        hyg_exec('UPDATE group_members SET payment_received_amount=payment_received_amount-?,payment_confirmed_amount=?,payment_requested_amount=? WHERE id=?',[$lowered,$due,$due,$hostId]);
+        $after=hyg_one('SELECT * FROM group_members WHERE id=?',[$hostId]);
+        hyg_payment_event($r,$before,$hostId,'amount_changed',$due,'Mini Game',$before,$after);
+    }
     hyg_exec('UPDATE orders SET group_checkout_mode=?,group_payment_summary=? WHERE id=? AND group_room_id=?',[$payment['mode'],json_encode($payment,JSON_UNESCAPED_UNICODE|JSON_PRESERVE_ZERO_FRACTION|JSON_THROW_ON_ERROR),$orderId,$r['id']]);
 }
 function hyg_finish(array $ctx,int $orderId,?string $payChoice=null): void {
