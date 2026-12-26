@@ -146,10 +146,10 @@ function ensure_i18n_schema(): void
     if ($done) return;
     $done = true;
     $changes = [
-        ['categories', 'name_vi', 'VARCHAR(120) NULL AFTER name'],
+        ['categories', 'name_vi', 'VARCHAR(120) NULL AFTER id'],
         ['categories', 'name_en', 'VARCHAR(120) NULL AFTER name_vi'],
         ['categories', 'name_zh', 'VARCHAR(120) NULL AFTER name_en'],
-        ['products', 'name_vi', 'VARCHAR(160) NULL AFTER name'],
+        ['products', 'name_vi', 'VARCHAR(160) NULL AFTER category_id'],
         ['products', 'name_en', 'VARCHAR(160) NULL AFTER name_vi'],
         ['products', 'name_zh', 'VARCHAR(160) NULL AFTER name_en'],
         ['products', 'has_sizes', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER price'],
@@ -157,7 +157,8 @@ function ensure_i18n_schema(): void
         ['products', 'price_xl', 'DECIMAL(10,2) NULL AFTER price_l'],
         ['products', 'is_new', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER sort_order'],
         ['products', 'is_hot', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER is_new'],
-        ['toppings', 'name_vi', 'VARCHAR(120) NULL AFTER name'],
+        ['products', 'deleted_at', 'DATETIME NULL DEFAULT NULL'],
+        ['toppings', 'name_vi', 'VARCHAR(120) NULL AFTER id'],
         ['toppings', 'name_en', 'VARCHAR(120) NULL AFTER name_vi'],
         ['toppings', 'name_zh', 'VARCHAR(120) NULL AFTER name_en'],
         ['toppings', 'description_vi', 'TEXT NULL AFTER name_zh'],

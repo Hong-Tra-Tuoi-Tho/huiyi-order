@@ -31,9 +31,10 @@ foreach ($groupRows as $g) {
 }
 
 $itemRows = db()->query(
-    'SELECT ci.combo_id, ci.group_id, ci.cup_size, p.name, p.name_vi, p.name_en, p.name_zh, p.active
+    'SELECT ci.combo_id, ci.group_id, ci.cup_size, p.name_vi, p.name_en, p.name_zh, p.active
      FROM combo_items ci
      JOIN products p ON p.id = ci.product_id
+     WHERE p.deleted_at IS NULL
      ORDER BY ci.id'
 )->fetchAll();
 

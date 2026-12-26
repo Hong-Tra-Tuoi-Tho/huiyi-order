@@ -7,8 +7,7 @@ CREATE TABLE IF NOT EXISTS admins (
 
 CREATE TABLE IF NOT EXISTS categories (
  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
- name VARCHAR(120) NOT NULL,
- name_vi VARCHAR(120) DEFAULT NULL,
+ name_vi VARCHAR(120) NOT NULL,
  name_en VARCHAR(120) DEFAULT NULL,
  name_zh VARCHAR(120) DEFAULT NULL,
  sort_order INT NOT NULL DEFAULT 0,
@@ -34,8 +33,7 @@ CREATE TABLE IF NOT EXISTS option_profiles (
 CREATE TABLE IF NOT EXISTS products (
  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
  category_id INT UNSIGNED NOT NULL,
- name VARCHAR(160) NOT NULL,
- name_vi VARCHAR(160) DEFAULT NULL,
+ name_vi VARCHAR(160) NOT NULL,
  name_en VARCHAR(160) DEFAULT NULL,
  name_zh VARCHAR(160) DEFAULT NULL,
  price DECIMAL(10,2) NOT NULL DEFAULT 0,
@@ -50,13 +48,13 @@ CREATE TABLE IF NOT EXISTS products (
  is_new TINYINT(1) NOT NULL DEFAULT 0,
  is_hot TINYINT(1) NOT NULL DEFAULT 0,
  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+ deleted_at DATETIME DEFAULT NULL,
  CONSTRAINT fk_product_category FOREIGN KEY(category_id) REFERENCES categories(id) ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS toppings (
  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
- name VARCHAR(120) NOT NULL,
- name_vi VARCHAR(120) DEFAULT NULL,
+ name_vi VARCHAR(120) NOT NULL,
  name_en VARCHAR(120) DEFAULT NULL,
  name_zh VARCHAR(120) DEFAULT NULL,
  description_vi TEXT DEFAULT NULL,
@@ -165,7 +163,7 @@ CREATE TABLE IF NOT EXISTS settings (
  setting_value TEXT NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-INSERT IGNORE INTO categories(id,name,name_vi,name_en,name_zh,sort_order,active) VALUES (1,'Đề xuất','Đề xuất','Recommended','推薦飲品',10,1);
+INSERT IGNORE INTO categories(id,name_vi,name_en,name_zh,sort_order,active) VALUES (1,'Đề xuất','Recommended','推薦飲品',10,1);
 INSERT IGNORE INTO option_profiles(profile_type,code,display_name,display_name_vi,display_name_en,display_name_zh,options_json,options_json_vi,options_json_en,options_json_zh) VALUES
 ('ice','I1','100% Bình thường','100% Bình thường','100% Normal','100%正常','["100% Bình thường"]','["100% Bình thường"]','["100% Normal"]','["100%正常"]'),
 ('ice','I2','Bình thường / Ít đá / Không đá / Đá riêng','Bình thường / Ít đá / Không đá / Đá riêng','Normal / Less ice / No ice / Ice on the side','正常 / 少冰 / 去冰 / 冰塊另附','["100% Bình thường","50% Ít đá","0% Không đá","Đá riêng"]','["100% Bình thường","50% Ít đá","0% Không đá","Đá riêng"]','["100% Normal","50% Less ice","0% No ice","Ice on the side"]','["100%正常","50%少冰","0%去冰","冰塊另附"]'),

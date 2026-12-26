@@ -540,8 +540,9 @@ function voucher_cart(?array $cart): array
  * X = vouchers.buy_qty, Y = tổng qty các phần thưởng cheapest_free.
  * Trả ['eligible'=>số ly tính, 'buy'=>X, 'free_per'=>Y, 'times'=>số lần được thưởng, 'free'=>số ly được miễn, 'discount'=>tiền giảm,
  *      'lines'=>[khóa dòng => tiền giảm], 'need'=>số ly cần mua thêm để được lần thưởng đầu tiên (0 nếu đã đủ)].
+ * $maxTimes: trần số lần thưởng (vòng quay truyền 1: mỗi lần trúng chỉ nhận một phần quà), null = theo số ly trong giỏ.
  */
-function voucher_buy_x_breakdown(array $voucher, array $cart): array
+function voucher_buy_x_breakdown(array $voucher, array $cart, ?int $maxTimes = null): array
 {
     $buy = max(1, (int)($voucher['buy_qty'] ?? 0));
     $freePer = 0;
@@ -566,6 +567,9 @@ function voucher_buy_x_breakdown(array $voucher, array $cart): array
     // Ly được miễn nằm trong giỏ nên mỗi nhóm cần X + Y ly; quà tặng thêm (Tặng nước) không nằm trong giỏ nên chỉ cần X ly.
     $group = $buy + $freePer;
     $times = intdiv($eligible, $group);
+    if ($maxTimes !== null) {
+        $times = min($times, $maxTimes);
+    }
     $result['times'] = $times;
     if ($times <= 0) {
         $result['need'] = $group - $eligible;
@@ -1558,7 +1562,7 @@ function voucher_item_names(array $v): string
         return '';
     }
     $marks = implode(',', array_fill(0, count($ids), '?'));
-    $st = db()->prepare("SELECT COALESCE(NULLIF(name_vi, ''), name) FROM products WHERE id IN ($marks) ORDER BY sort_order, id");
+    $st = db()->prepare("SELECT name_vi FROM products WHERE id IN ($marks) ORDER BY sort_order, id");
     $st->execute($ids);
     return implode(', ', $st->fetchAll(PDO::FETCH_COLUMN));
 }

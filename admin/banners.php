@@ -50,7 +50,7 @@ unset($_SESSION['banner_flash']);
 
 $banners = hbn_all();
 $shown = count(array_filter($banners, fn($b) => (int) $b['active'] === 1));
-$products = db()->query('SELECT * FROM products ORDER BY active DESC, sort_order, id')->fetchAll();
+$products = db()->query('SELECT * FROM products WHERE deleted_at IS NULL ORDER BY active DESC, sort_order, id')->fetchAll();
 $toppings = db()->query('SELECT * FROM toppings WHERE sell_separately = 1 ORDER BY active DESC, sort_order, id')->fetchAll();
 
 /** Link fields shared by the "add" form and every "edit" form. */

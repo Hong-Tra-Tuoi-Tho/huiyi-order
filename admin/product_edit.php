@@ -5,19 +5,32 @@ require_admin();
 
 $id=(int)($_GET['id']??0);
 $p=[
-    'category_id'=>'','name'=>'','name_vi'=>'','name_en'=>'','name_zh'=>'',
+    'category_id'=>'','name_vi'=>'','name_en'=>'','name_zh'=>'',
     'price'=>'','has_sizes'=>0,'price_l'=>'','price_xl'=>'','image'=>'',
     'ice_profile'=>'I2','sugar_profile'=>'S2','active'=>1,'sort_order'=>0,'is_new'=>0,'is_hot'=>0
 ];
 if($id){
-    $st=db()->prepare('SELECT * FROM products WHERE id=?');
+    $st=db()->prepare('SELECT * FROM products WHERE id=? AND deleted_at IS NULL');
     $st->execute([$id]);
-    $p=$st->fetch()?:$p;
+    $found=$st->fetch();
+    if(!$found){
+        http_response_code(404);
+        exit(e(t('product_not_found')));
+    }
+    $p=$found;
 }
 
 if($_SERVER['REQUEST_METHOD']==='POST'){
     verify_csrf();
     $id=(int)($_POST['id']??0);
+
+    // Xóa mềm: giữ lại dòng và ảnh để đơn cũ còn tham chiếu; active=0 để khách không còn thấy món.
+    if(($_POST['act']??'')==='delete' && $id){
+        $st=db()->prepare('UPDATE products SET deleted_at=NOW(), active=0 WHERE id=? AND deleted_at IS NULL');
+        $st->execute([$id]);
+        redirect('products.php');
+    }
+
     $cat=(int)($_POST['category_id']??0);
     $vi=trim($_POST['name_vi']??'');
     $en=trim($_POST['name_en']??'');
@@ -64,11 +77,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $pdo->beginTransaction();
     try{
         if($id){
-            $pdo->prepare('UPDATE products SET category_id=?,name=?,name_vi=?,name_en=?,name_zh=?,price=?,has_sizes=?,price_l=?,price_xl=?,image=?,ice_profile=?,sugar_profile=?,active=?,sort_order=?,is_new=?,is_hot=? WHERE id=?')
-                ->execute([$cat,$name,$vi?:null,$en?:null,$zh?:null,$price,$hasSizes,$hasSizes?$priceL:null,$hasSizes?$priceXL:null,$image?:null,$ice,$sugar,$active,$sort,$isNew,$isHot,$id]);
+            $pdo->prepare('UPDATE products SET category_id=?,name_vi=?,name_en=?,name_zh=?,price=?,has_sizes=?,price_l=?,price_xl=?,image=?,ice_profile=?,sugar_profile=?,active=?,sort_order=?,is_new=?,is_hot=? WHERE id=? AND deleted_at IS NULL')
+                ->execute([$cat,$name,$en?:null,$zh?:null,$price,$hasSizes,$hasSizes?$priceL:null,$hasSizes?$priceXL:null,$image?:null,$ice,$sugar,$active,$sort,$isNew,$isHot,$id]);
         } else {
-            $pdo->prepare('INSERT INTO products(category_id,name,name_vi,name_en,name_zh,price,has_sizes,price_l,price_xl,image,ice_profile,sugar_profile,active,sort_order,is_new,is_hot) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-                ->execute([$cat,$name,$vi?:null,$en?:null,$zh?:null,$price,$hasSizes,$hasSizes?$priceL:null,$hasSizes?$priceXL:null,$image?:null,$ice,$sugar,$active,$sort,$isNew,$isHot]);
+            $pdo->prepare('INSERT INTO products(category_id,name_vi,name_en,name_zh,price,has_sizes,price_l,price_xl,image,ice_profile,sugar_profile,active,sort_order,is_new,is_hot) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+                ->execute([$cat,$name,$en?:null,$zh?:null,$price,$hasSizes,$hasSizes?$priceL:null,$hasSizes?$priceXL:null,$image?:null,$ice,$sugar,$active,$sort,$isNew,$isHot]);
             $id=(int)$pdo->lastInsertId();
         }
         $pdo->prepare('DELETE FROM product_recommended_toppings WHERE product_id=?')->execute([$id]);
@@ -101,7 +114,7 @@ admin_header($id?t('edit_drink'):t('add_drink'));
 
 
     <div class="multilang-box"><strong><?=e(t('drink_name'))?></strong><div class="multilang-grid">
-        <label><?=e(t('name_vi'))?><input name="name_vi" value="<?=e($p['name_vi']?:$p['name'])?>" required></label>
+        <label><?=e(t('name_vi'))?><input name="name_vi" value="<?=e($p['name_vi'])?>" required></label>
         <label><?=e(t('name_en'))?><input name="name_en" value="<?=e($p['name_en']??'')?>"></label>
         <label><?=e(t('name_zh'))?><input name="name_zh" value="<?=e($p['name_zh']??'')?>"></label>
     </div><div class="field-hint"><?=e(t('language_fields_help'))?></div></div>
@@ -124,6 +137,9 @@ admin_header($id?t('edit_drink'):t('add_drink'));
     <div class="recommend-flags"><label class="check-chip"><input type="checkbox" name="is_new" <?=!empty($p['is_new'])?'checked':''?>> <span><?=e(t('mark_new'))?></span></label><label class="check-chip"><input type="checkbox" name="is_hot" <?=!empty($p['is_hot'])?'checked':''?>> <span><?=e(t('mark_hot'))?></span></label></div>
     <label class="toggle-row"><input type="checkbox" name="active" <?=$p['active']?'checked':''?>> <span><strong><?=e(t('enable_drink'))?></strong></span></label>
     <button class="btn primary"><?=e(t('save_drink'))?></button>
+    <?php if($id):?>
+        <button class="btn danger" type="submit" name="act" value="delete" formnovalidate onclick="return confirm(<?=e(json_encode(t('confirm_delete'), JSON_UNESCAPED_UNICODE))?>)"><?=e(t('delete'))?></button>
+    <?php endif;?>
 </form>
 </section>
 <?php admin_footer();?>

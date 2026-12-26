@@ -42,7 +42,7 @@ function hgr_text(string $key): string
 function hgr_names(array $item): array
 {
     $result = [];
-    foreach (['vi', 'zh', 'en'] as $lang) $result[$lang] = trim((string)($item['name_' . $lang] ?? '')) ?: ((string)($item['name'] ?? ''));
+    foreach (['vi', 'zh', 'en'] as $lang) $result[$lang] = trim((string)($item['name_' . $lang] ?? '')) ?: trim((string)($item['name_vi'] ?? ''));
     return $result;
 }
 function hgr_items(): ?array

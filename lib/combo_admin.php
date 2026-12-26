@@ -515,7 +515,7 @@ function cb(string $key, array $values = []): string
 /** Tất cả đồ uống để chọn vào combo, kèm cờ active để đánh dấu món ngừng bán. */
 function combo_admin_products(): array
 {
-    $rows = db()->query('SELECT id, name, name_vi, name_en, name_zh, price, has_sizes, price_l, price_xl, active FROM products ORDER BY active DESC, sort_order, id')->fetchAll();
+    $rows = db()->query('SELECT id, name_vi, name_en, name_zh, price, has_sizes, price_l, price_xl, active FROM products WHERE deleted_at IS NULL ORDER BY active DESC, sort_order, id')->fetchAll();
 
     $list = [];
     foreach ($rows as $row) {
@@ -547,7 +547,11 @@ function combo_admin_groups(int $comboId): array
         ];
     }
 
-    $st = db()->prepare('SELECT group_id, product_id, cup_size FROM combo_items WHERE combo_id=? ORDER BY id');
+    $st = db()->prepare('SELECT ci.group_id, ci.product_id, ci.cup_size
+         FROM combo_items ci
+         JOIN products p ON p.id = ci.product_id
+         WHERE ci.combo_id=? AND p.deleted_at IS NULL
+         ORDER BY ci.id');
     $st->execute([$comboId]);
 
     foreach ($st->fetchAll() as $item) {

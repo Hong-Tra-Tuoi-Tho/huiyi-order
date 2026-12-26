@@ -100,9 +100,9 @@ function voucher_admin_options(): array
 {
     $pdo = db();
     return [
-        'products' => $pdo->query('SELECT id, COALESCE(NULLIF(name_vi, \'\'), name) AS name FROM products WHERE active = 1 ORDER BY sort_order, id')->fetchAll(),
-        'categories' => $pdo->query('SELECT id, COALESCE(NULLIF(name_vi, \'\'), name) AS name FROM categories WHERE active = 1 ORDER BY sort_order, id')->fetchAll(),
-        'toppings' => $pdo->query('SELECT id, COALESCE(NULLIF(name_vi, \'\'), name) AS name FROM toppings WHERE active = 1 ORDER BY sort_order, id')->fetchAll(),
+        'products' => $pdo->query('SELECT id, name_vi AS name FROM products WHERE active = 1 ORDER BY sort_order, id')->fetchAll(),
+        'categories' => $pdo->query('SELECT id, name_vi AS name FROM categories WHERE active = 1 ORDER BY sort_order, id')->fetchAll(),
+        'toppings' => $pdo->query('SELECT id, name_vi AS name FROM toppings WHERE active = 1 ORDER BY sort_order, id')->fetchAll(),
         'vouchers' => $pdo->query("SELECT id, code FROM vouchers WHERE type <> 'game_coupon' ORDER BY id DESC LIMIT 200")->fetchAll(),
     ];
 }

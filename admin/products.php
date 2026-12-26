@@ -2,7 +2,7 @@
 require __DIR__.'/../lib/bootstrap.php';
 require __DIR__.'/../lib/layout.php';
 require_admin();
-$rows=db()->query("SELECT p.*,c.name category_name,c.name_vi category_name_vi,c.name_en category_name_en,c.name_zh category_name_zh,COALESCE(s.sold_qty,0) sold_qty FROM products p JOIN categories c ON c.id=p.category_id LEFT JOIN (SELECT oi.product_id,SUM(oi.qty) sold_qty FROM order_items oi WHERE oi.product_id IS NOT NULL GROUP BY oi.product_id) s ON s.product_id=p.id ORDER BY c.sort_order,p.sort_order,p.id")->fetchAll();
+$rows=db()->query("SELECT p.*,c.name_vi category_name_vi,c.name_en category_name_en,c.name_zh category_name_zh,COALESCE(s.sold_qty,0) sold_qty FROM products p JOIN categories c ON c.id=p.category_id LEFT JOIN (SELECT oi.product_id,SUM(oi.qty) sold_qty FROM order_items oi WHERE oi.product_id IS NOT NULL GROUP BY oi.product_id) s ON s.product_id=p.id WHERE p.deleted_at IS NULL ORDER BY c.sort_order,p.sort_order,p.id")->fetchAll();
 admin_header(t('drink_management'));
 ?>
 <div class="toolbar"><a class="btn primary" href="product_edit.php">＋ <?=e(t('add_drink'))?></a></div>

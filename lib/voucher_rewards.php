@@ -32,7 +32,7 @@ function voucher_gift_load_items(bool $isDrink, array $ids): array
         return [];
     }
     $table = $isDrink ? 'products' : 'toppings';
-    $sql = "SELECT id, name_vi, name, price FROM $table WHERE active = 1 AND id IN (" . implode(',', array_fill(0, count($ids), '?')) . ')';
+    $sql = "SELECT id, name_vi AS name, price FROM $table WHERE active = 1 AND id IN (" . implode(',', array_fill(0, count($ids), '?')) . ')';
     $st = db()->prepare($sql);
     $st->execute($ids);
     $rows = [];
@@ -50,7 +50,7 @@ function voucher_gift_load_items(bool $isDrink, array $ids): array
             'id' => $id,
             'product_id' => $isDrink ? $id : null,
             'topping_id' => $isDrink ? null : $id,
-            'name' => (string)($rows[$id]['name_vi'] ?: $rows[$id]['name']),
+            'name' => (string)$rows[$id]['name'],
             'price' => (int)round((float)$rows[$id]['price']),
         ];
     }

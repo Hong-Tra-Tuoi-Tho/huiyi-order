@@ -201,7 +201,7 @@ function hyg_resolve(array $s): array {
     elseif($size!=='')hyg_fail('options_changed');
     $ids=array_values(array_unique(array_map('intval',$s['topping_ids']??[])));if(count($ids)>50)hyg_fail('invalid_input');sort($ids);
     $tops=[];$extra=0.0;
-    foreach($ids as $id){$t=hyg_catalog_one('SELECT * FROM toppings WHERE id=? AND active=1',[$id]);if(!$t)hyg_fail('item_unavailable');$tops[]=['id'=>(int)$t['id'],'name'=>$t['name'],'display_name'=>localized_name($t),'price'=>(float)$t['price']];$extra+=(float)$t['price'];}
+    foreach($ids as $id){$t=hyg_catalog_one('SELECT * FROM toppings WHERE id=? AND active=1',[$id]);if(!$t)hyg_fail('item_unavailable');$tops[]=['id'=>(int)$t['id'],'name'=>$t['name_vi'],'display_name'=>localized_name($t),'price'=>(float)$t['price']];$extra+=(float)$t['price'];}
     return ['product_id'=>(int)$p['id'],'name'=>localized_name($p),'image'=>$p['image']??'','cup_size'=>$size?:null,'base_price'=>$base,'ice'=>$choices['ice'],'sugar'=>$choices['sugar'],
         'ice_profile'=>$p['ice_profile'],'ice_index'=>(int)$s['ice_index'],'sugar_profile'=>$p['sugar_profile'],'sugar_index'=>(int)$s['sugar_index'],
         'toppings'=>$tops,'unit_price'=>$base+$extra,'qty'=>$qty,'lang'=>current_lang()];

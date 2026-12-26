@@ -34,7 +34,7 @@ if($ids){
     $st=db()->prepare("SELECT * FROM toppings WHERE active=1 AND id IN ($ph) ORDER BY sort_order,id");
     $st->execute($ids);
     foreach($st->fetchAll() as $top){
-        $tops[]=['id'=>$top['id'],'name'=>$top['name'],'display_name'=>localized_name($top),'price'=>$top['price']];
+        $tops[]=['id'=>$top['id'],'name'=>$top['name_vi'],'display_name'=>localized_name($top),'price'=>$top['price']];
         $topTotal+=(float)$top['price'];
     }
 }

@@ -7,7 +7,7 @@ try {
     hyg_error_page($e);
 }
 $id = (int)($_GET['id'] ?? 0);
-$st = db()->prepare('SELECT p.*,c.name category_name,c.name_vi category_name_vi,c.name_en category_name_en,c.name_zh category_name_zh FROM products p JOIN categories c ON c.id=p.category_id WHERE p.id=? AND p.active=1');
+$st = db()->prepare('SELECT p.*,c.name_vi category_name_vi,c.name_en category_name_en,c.name_zh category_name_zh FROM products p JOIN categories c ON c.id=p.category_id WHERE p.id=? AND p.active=1');
 $st->execute([$id]);
 $p = $st->fetch();
 if (!$p) {

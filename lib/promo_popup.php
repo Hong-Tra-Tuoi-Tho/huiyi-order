@@ -41,7 +41,7 @@ function promo_popup_save(array $post): void
 /** Khối cấu hình trong admin/settings.php. */
 function promo_popup_admin_block(): void
 {
-    $products = db()->query('SELECT id,name,name_vi,name_en,name_zh FROM products WHERE active=1 ORDER BY name')->fetchAll();
+    $products = db()->query('SELECT id,name_vi,name_en,name_zh FROM products WHERE active=1 ORDER BY name_vi')->fetchAll();
     $current = (int)setting('promo_popup_product_id', '0');
     ?>
 <div class="settings-block"><h2>Popup quảng bá khi vào website</h2>

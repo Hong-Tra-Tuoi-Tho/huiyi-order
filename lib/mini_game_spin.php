@@ -675,13 +675,16 @@ function hms_quote(?int $memberId, string $guestToken, string $groupId, array $c
         if (!$template || $subtotal < (int)$template['min_order']) {
             continue;
         }
-        // Số lần đạt điều kiện của mã, giống giỏ hàng (Mua X tặng Y chưa đủ số ly thì bằng 0).
-        $times = voucher_reward_times($template, $cart);
+        // Mỗi lần trúng chỉ nhận một phần quà, giỏ nhiều ly cũng không nhân thêm.
+        // Mua X tặng Y vẫn cần đủ số ly của mã, chưa đủ thì bỏ phần quà đó.
+        $buyX = $template['type'] === 'buy_x_get_y' ? voucher_buy_x_breakdown($template, $cart, 1) : null;
+        $times = $buyX ? $buyX['times'] : 1;
         if ($times <= 0) {
             continue;
         }
-        $discount = $template['type'] === 'gift' ? 0 : min(voucher_calc_discount($template, $subtotal, $cart), $remaining);
-        $lines = $template['type'] === 'buy_x_get_y' ? voucher_buy_x_breakdown($template, $cart)['lines'] : [];
+        $discount = $buyX ? min($buyX['discount'], $subtotal) : voucher_calc_discount($template, $subtotal, $cart);
+        $discount = min($discount, $remaining);
+        $lines = $buyX['lines'] ?? [];
         // Tặng nước / topping cố định: thành dòng 0đ trong đơn (items), giống quà của mã giảm giá.
         // Phần thưởng còn lại không trừ thẳng vào tiền được thành phiếu chờ cửa hàng xác nhận (gifts).
         $items = [];

@@ -20,7 +20,7 @@ function topping_edit_upload_image(string $current=''): string {
 
 $id=(int)($_GET['id']??0);
 $p=[
-    'name'=>'','name_vi'=>'','name_en'=>'','name_zh'=>'',
+    'name_vi'=>'','name_en'=>'','name_zh'=>'',
     'description_vi'=>'','description_en'=>'','description_zh'=>'',
     'price'=>'','sell_separately'=>0,'retail_price'=>'','image'=>'',
     'sort_order'=>0,'active'=>1,'is_new'=>0,'is_hot'=>0
@@ -73,11 +73,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     }
 
     if($id){
-        db()->prepare('UPDATE toppings SET name=?,name_vi=?,name_en=?,name_zh=?,description_vi=?,description_en=?,description_zh=?,price=?,sell_separately=?,retail_price=?,image=?,sort_order=?,active=?,is_new=?,is_hot=? WHERE id=?')
-            ->execute([$name,$vi?:null,$en?:null,$zh?:null,$dvi?:null,$den?:null,$dzh?:null,$price,$sell,$sell?$retail:null,$image?:null,$sort,$active,$isNew,$isHot,$id]);
+        db()->prepare('UPDATE toppings SET name_vi=?,name_en=?,name_zh=?,description_vi=?,description_en=?,description_zh=?,price=?,sell_separately=?,retail_price=?,image=?,sort_order=?,active=?,is_new=?,is_hot=? WHERE id=?')
+            ->execute([$name,$en?:null,$zh?:null,$dvi?:null,$den?:null,$dzh?:null,$price,$sell,$sell?$retail:null,$image?:null,$sort,$active,$isNew,$isHot,$id]);
     }else{
-        db()->prepare('INSERT INTO toppings(name,name_vi,name_en,name_zh,description_vi,description_en,description_zh,price,sell_separately,retail_price,image,sort_order,active,is_new,is_hot) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-            ->execute([$name,$vi?:null,$en?:null,$zh?:null,$dvi?:null,$den?:null,$dzh?:null,$price,$sell,$sell?$retail:null,$image?:null,$sort,$active,$isNew,$isHot]);
+        db()->prepare('INSERT INTO toppings(name_vi,name_en,name_zh,description_vi,description_en,description_zh,price,sell_separately,retail_price,image,sort_order,active,is_new,is_hot) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+            ->execute([$name,$en?:null,$zh?:null,$dvi?:null,$den?:null,$dzh?:null,$price,$sell,$sell?$retail:null,$image?:null,$sort,$active,$isNew,$isHot]);
     }
     redirect('toppings.php');
 }
@@ -92,7 +92,7 @@ admin_header($id?t('edit_topping'):t('add_topping'));
     <input type="hidden" name="current_image" value="<?=e($p['image']??'')?>">
 
     <div class="multilang-box"><strong><?=e(t('topping_name'))?></strong><div class="multilang-grid">
-        <label><?=e(t('name_vi'))?><input name="name_vi" value="<?=e($p['name_vi']?:$p['name'])?>" required></label>
+        <label><?=e(t('name_vi'))?><input name="name_vi" value="<?=e($p['name_vi'])?>" required></label>
         <label><?=e(t('name_en'))?><input name="name_en" value="<?=e($p['name_en']??'')?>"></label>
         <label><?=e(t('name_zh'))?><input name="name_zh" value="<?=e($p['name_zh']??'')?>"></label>
     </div><div class="field-hint"><?=e(t('language_fields_help'))?></div></div>

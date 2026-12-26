@@ -70,7 +70,7 @@ function ensure_v170_schema(): void {
     try {
         db()->exec("UPDATE order_items oi
             JOIN products p ON oi.product_id IS NULL
-              AND (oi.product_name=p.name OR oi.product_name=p.name_vi OR oi.product_name=p.name_en OR oi.product_name=p.name_zh)
+              AND (oi.product_name=p.name_vi OR oi.product_name=p.name_en OR oi.product_name=p.name_zh)
             SET oi.product_id=p.id
             WHERE oi.standalone_topping_id IS NULL");
     } catch(Throwable $e) {}
