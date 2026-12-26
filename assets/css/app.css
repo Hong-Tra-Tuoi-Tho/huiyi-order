@@ -7071,3 +7071,30 @@ body.front-body {
 .size-choice input:checked + span em .price-sale {
   color: #fff;
 }
+
+/* Khách tự chọn quà trúng từ vòng quay (giỏ hàng, trang đặt hàng). */
+.wheel-pick {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px dashed #e8a3a3;
+  border-radius: 14px;
+  background: #fffaf5;
+}
+.wheel-pick-title {
+  color: #b32424;
+}
+.wheel-pick-prize {
+  display: grid;
+  gap: 6px;
+}
+.wheel-pick-prize small {
+  color: var(--muted);
+}
+.wheel-pick-prize select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+}

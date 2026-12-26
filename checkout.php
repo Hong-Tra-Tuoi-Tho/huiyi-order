@@ -497,7 +497,10 @@ front_header(t('order_info'));
         $reviewQty += (int)$gift['qty'];
       }
     }
-    $wheelItems = $wheelQuote['prizes'] ? hms_gift_items($wheelQuote) : [];
+    $wheelItems = $wheelQuote['prizes'] ? hms_gift_items($wheelQuote, false) : [];
+    foreach ($wheelQuote['prizes'] ? hms_choices($wheelQuote) : [] as $choice) {
+      $reviewQty += (int)$choice['need'];
+    }
     foreach ($wheelItems as $item) {
       $reviewQty += (int)$item['qty'];
     }
@@ -568,12 +571,15 @@ front_header(t('order_info'));
         <?php endforeach; ?>
       <?php endforeach; ?>
     </details>
+    <?php // Quà "Khách tự chọn" nằm ngoài dropdown: dropdown đang đóng thì trình duyệt không báo được ô chưa chọn. ?>
+    <?php if ($wheelQuote['prizes']): ?><?= hms_choices_html($wheelQuote, 'checkoutForm') ?><?php endif; ?>
     <div class="review-totals">
       <div><span><?= e(t('subtotal')) ?></span><strong><?= e(currency()) ?><?= money($checkoutSubtotal) ?></strong></div><?php $promoDiscount = (float)($coupon['promo_discount'] ?? $coupon['discount']); /* VOUCHER-TEMP: tách dòng ưu đãi và dòng mã giảm giá */ ?><?php if ($promoDiscount > 0): ?><div class="discount-line"><span><?= e(t('coupon_discount')) ?> · <?= e($coupon['code']) ?></span><strong>-<?= e(currency()) ?><?= money($promoDiscount) ?></strong></div><?php endif; ?><?= function_exists('voucher_summary_lines') ? voucher_summary_lines($coupon) : '' ?><?php if ($gameCash['discount'] > 0): ?><div class="discount-line"><span>Quà Mini Game (<?= count($gameCash['codes']) ?> mã) · <?= e(implode(', ', $gameCash['codes'])) ?></span><strong>-<?= e(currency()) ?><?= money($gameCash['discount']) ?></strong></div><?php endif; ?><?php if ($wheelQuote['discount'] > 0): ?><div class="discount-line"><span>Quà Mini Game</span><strong>-<?= e(currency()) ?><?= money($wheelQuote['discount']) ?></strong></div><?php endif; ?><div class="review-total"><span><?= e(t('total')) ?></span><strong><?= e(currency()) ?><?= money($checkoutTotal) ?></strong></div>
     </div>
   </aside>
 </div>
 
+<?php if ($wheel): ?><script src="<?= e(base_url('assets/js/wheel-gift-pick.js?v=1')) ?>" defer></script><?php endif; ?>
 <!-- Dialog Mua 10ly nước được chơi game: chỉ khi khách chọn "Mua 10 nhận lượt rút thưởng" và đủ 10 ly -->
 <?php
 if ($wheel) {

@@ -52,6 +52,8 @@ if($shownWheelSession!==''&&wheel_game_enabled()){
         hcq_fail($checkoutContext,$groupId,hms_expired_text());
     }
 }
+// Món quà vòng quay khách chọn ở trang đặt hàng; thiếu thì đơn bị dừng ngay sau khi tính quà bên dưới.
+if(wheel_game_enabled())hms_picks_save($_POST['wheel_picks']??null);
 if($groupId===''){
     $given=$_POST['promotion_signature']??null;
     $choice=promotion_cart_choice($cart);
@@ -124,6 +126,7 @@ try{
     $wheelQuote=['discount'=>0,'prizes'=>[],'session'=>null];
     if($wheelOn&&$choice['mode']==='draw'&&(float)($coupon['promo_discount']??0)<=0){
         $wheelQuote=hms_quote($orderMemberId,hms_guest_token(),$groupId,$cart,(int)round($subtotal),(int)round($total),true);
+        if(hms_choices_pending($wheelQuote))hms_fail('pick_required',422);
         foreach($wheelQuote['prizes'] as $prize)voucher_spread_discount($cart,$coupon,(int)$prize['discount'],$prize['lines']);
         $discount+=$wheelQuote['discount'];$total=max(0,$subtotal-$discount);
         $giftNote=hms_gift_note($wheelQuote);
@@ -228,11 +231,14 @@ try{
     }
     try{if($pdo->inTransaction()&&!$pdo->rollBack())throw new RuntimeException('rollback_failed');hcq_restore_existing($checkoutToken,$checkoutContext,$groupId);}catch(Throwable $ignored){hcq_fail($checkoutContext,$groupId,htp_ux('unknown'));}
     error_log('[checkout] order failed: '.get_class($e).': '.$e->getMessage().' @ '.basename($e->getFile()).':'.$e->getLine());
-    hcq_saved($checkoutToken,'','open');if($groupId!=='')hyg_error_page($e);hcq_fail($checkoutContext,$groupId,t('order_failed'));
+    hcq_saved($checkoutToken,'','open');
+    if($e instanceof MiniGameSpinException&&$e->getMessage()==='pick_required')hcq_fail($checkoutContext,$groupId,hms_pick_text('required'));
+    if($groupId!=='')hyg_error_page($e);hcq_fail($checkoutContext,$groupId,t('order_failed'));
 }
 
 // The order is committed. A notification failure must never turn it into a failed checkout.
 hcq_saved($checkoutToken,$no);unset($_SESSION['checkout_drafts'][$checkoutContext],$_SESSION['checkout_errors'][$checkoutContext]);
+foreach(hms_choices($wheelQuote) as $wheelChoice)unset($_SESSION['wheel_picks'][$wheelChoice['field']]);
 if($gameSessionId!=='')unset($_SESSION[HCGS_KEY]);
 if($groupId===''){$_SESSION['cart']=[]; clear_coupon();unset($_SESSION['promotion_mode']);voucher_clear_session();/* VOUCHER-TEMP */}
 else voucher_in_scope($groupId,fn()=>voucher_clear_session());

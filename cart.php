@@ -178,6 +178,7 @@ $cartTab = ($_GET['tab'] ?? '') === 'group' ? 'group' : 'personal';
   // Quà đã quay từ vòng quay: tính giống trang đặt hàng, ở đây chỉ để hiển thị, chưa ghi gì.
   $wheelPrizes = [];
   $wheelItems = [];
+  $wheelChoices = '';
   if ($wheelReady && promotion_cart_mode() === 'draw' && $promoDiscount <= 0) {
     try {
       $wheelQuote = hms_quote(
@@ -191,8 +192,9 @@ $cartTab = ($_GET['tab'] ?? '') === 'group' ? 'group' : 'personal';
       $wheelPrizes = $wheelQuote['prizes'];
       $barTotal = max(0, $barTotal - $wheelQuote['discount']);
       $barDiscount = max(0, $barSubtotal - $barTotal);
-      $wheelItems = hms_gift_items($wheelQuote);
-      if ($wheelItems) {
+      $wheelItems = hms_gift_items($wheelQuote, false);
+      $wheelChoices = hms_choices_html($wheelQuote);
+      if ($wheelItems || $wheelChoices !== '') {
         $barHasGift = true;
       }
       foreach ($wheelPrizes as $prize) {
@@ -242,6 +244,7 @@ $cartTab = ($_GET['tab'] ?? '') === 'group' ? 'group' : 'personal';
             <strong class="vs-val is-badge"><?= e(currency()) ?>0</strong>
           </div>
         <?php endforeach; ?>
+        <?= $wheelChoices ?>
         <?php if ($promoDiscount <= 0 && $voucherLines === '' && !$wheelPrizes): ?><p><?= e(t('cart_bar_no_discount')) ?></p><?php endif; ?>
       </div>
     </details>
@@ -270,6 +273,7 @@ $cartTab = ($_GET['tab'] ?? '') === 'group' ? 'group' : 'personal';
 <?php if (wheel_game_enabled()): ?>
   <script src="<?= e(base_url('minigame/assets/wheel.js?v=10')) ?>" defer></script>
   <script src="<?= e(base_url('assets/js/cart-wheel.js?v=4')) ?>" defer></script>
+  <script src="<?= e(base_url('assets/js/wheel-gift-pick.js?v=1')) ?>" defer></script>
 <?php endif; ?>
 
 <script src="<?= e(base_url('assets/js/cart-auto-update.js?v=5.1')) ?>" defer></script>

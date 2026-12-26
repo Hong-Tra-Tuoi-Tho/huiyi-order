@@ -650,6 +650,95 @@ function hms_gift_title(array $voucher, array $reward): string
     return $description !== '' ? $description : (string)$voucher['code'];
 }
 
+/* ---- Quà "Khách tự chọn": khách chọn món ở giỏ hàng / trang đặt hàng, lưu ở session theo lượt quay ---- */
+
+/** Khóa của một phần quà cần chọn: mỗi lượt trúng được chọn riêng. */
+function hms_pick_field(int $playId, int $rewardId): string
+{
+    return $playId . '-' . $rewardId;
+}
+
+/** Lưu lựa chọn khách gửi lên: [khóa phần quà => [khóa món, ...]]. Món lạ bị loại khi đọc lại ở hms_quote(). */
+function hms_picks_save(mixed $input): void
+{
+    if (!is_array($input)) {
+        return;
+    }
+    $saved = is_array($_SESSION['wheel_picks'] ?? null) ? $_SESSION['wheel_picks'] : [];
+    foreach (array_slice($input, 0, 100, true) as $field => $keys) {
+        if (preg_match('/\A\d{1,20}-\d{1,20}\z/D', (string)$field) !== 1 || !is_array($keys)) {
+            continue;
+        }
+        $clean = [];
+        foreach (array_slice($keys, 0, 100) as $key) {
+            $clean[] = is_string($key) && preg_match('/\A[dt]\d{1,10}\z/D', $key) === 1 ? $key : '';
+        }
+        unset($saved[$field]);
+        $saved[$field] = $clean;
+    }
+    // Chỉ giữ các lựa chọn gần nhất để session không phình ra.
+    $_SESSION['wheel_picks'] = array_slice($saved, -100, null, true);
+}
+
+function hms_pick_text(string $key, array $values = []): string
+{
+    $texts = [
+        'vi' => ['title' => 'Chọn quà Mini Game', 'help' => 'Bạn được chọn {n} phần trong danh sách.', 'gift_topping' => 'Chọn topping', 'gift_drink' => 'Chọn món', 'required' => 'Vui lòng chọn quà Mini Game bạn đã trúng trước khi gửi đơn.'],
+        'en' => ['title' => 'Choose your Mini Game gift', 'help' => 'You can choose {n} item(s) from the list.', 'gift_topping' => 'Choose a topping', 'gift_drink' => 'Choose a drink', 'required' => 'Please choose the Mini Game gift you won before placing the order.'],
+        'zh' => ['title' => '選擇小遊戲獎品', 'help' => '您可從清單中選擇 {n} 份。', 'gift_topping' => '選擇配料', 'gift_drink' => '選擇飲品', 'required' => '送出訂單前，請先選擇您抽中的小遊戲獎品。'],
+    ];
+    $text = ($texts[current_lang()] ?? $texts['vi'])[$key] ?? $key;
+    foreach ($values as $name => $value) {
+        $text = str_replace('{' . $name . '}', (string)$value, $text);
+    }
+    return $text;
+}
+
+/** Các phần quà khách được chọn của mọi lượt trúng (kể cả phần đã chọn xong). */
+function hms_choices(array $quote): array
+{
+    return array_merge([], ...array_map(static fn(array $prize): array => $prize['choices'] ?? [], $quote['prizes']));
+}
+
+/** Còn phần quà nào khách chưa chọn đủ không. */
+function hms_choices_pending(array $quote): bool
+{
+    foreach (hms_choices($quote) as $choice) {
+        if (!$choice['done']) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Ô chọn quà. $formId: gửi kèm form đặt hàng và bắt buộc chọn; để trống thì chỉ lưu khi khách đổi (giỏ hàng). */
+function hms_choices_html(array $quote, string $formId = ''): string
+{
+    $choices = hms_choices($quote);
+    if (!$choices) {
+        return '';
+    }
+    $attributes = $formId !== '' ? ' form="' . e($formId) . '" required' : '';
+    $html = '<div class="wheel-pick" data-wheel-pick="' . e(base_url('actions/wheel_gift_pick.php')) . '" data-csrf="' . e(csrf_token()) . '">';
+    $html .= '<strong class="wheel-pick-title">🎁 ' . e(hms_pick_text('title')) . '</strong>';
+    foreach ($choices as $choice) {
+        $html .= '<div class="wheel-pick-prize"><b>' . e($choice['name']) . '</b>';
+        $html .= '<small>' . e(hms_pick_text('help', ['n' => $choice['need']])) . '</small>';
+        for ($i = 0; $i < $choice['need']; $i++) {
+            $label = hms_pick_text($choice['kind']) . ($choice['need'] > 1 ? ' ' . ($i + 1) : '');
+            $html .= '<select name="wheel_picks[' . e($choice['field']) . '][]" aria-label="' . e($choice['name'] . ' – ' . $label) . '"' . $attributes . '>';
+            $html .= '<option value="">— ' . e($label) . ' —</option>';
+            foreach ($choice['items'] as $item) {
+                $selected = ($choice['selected'][$i] ?? '') === $item['key'] ? ' selected' : '';
+                $html .= '<option value="' . e($item['key']) . '"' . $selected . '>' . e($item['name']) . '</option>';
+            }
+            $html .= '</select>';
+        }
+        $html .= '</div>';
+    }
+    return $html . '</div>';
+}
+
 /**
  * Quà đã trúng áp được vào đơn này, chưa ghi gì xuống DB.
  * $payable là số còn phải trả sau ưu đãi và mã giảm giá: tổng quà không giảm quá số này.
@@ -687,21 +776,48 @@ function hms_quote(?int $memberId, string $guestToken, string $groupId, array $c
         $lines = $buyX['lines'] ?? [];
         // Tặng nước / topping cố định: thành dòng 0đ trong đơn (items), giống quà của mã giảm giá.
         // Phần thưởng còn lại không trừ thẳng vào tiền được thành phiếu chờ cửa hàng xác nhận (gifts).
+        // Tặng nước / topping "Khách tự chọn": khách chọn đủ thì cũng thành dòng 0đ (choices).
         $items = [];
         $gifts = [];
+        $choices = [];
         $rewards = in_array($template['type'], ['gift', 'buy_x_get_y'], true) ? voucher_rewards_of((int)$template['id']) : [];
         foreach ($rewards as $index => $reward) {
             if ($reward['kind'] === 'cheapest_free') {
                 continue;
             }
             $config = json_decode((string)($reward['config'] ?? ''), true) ?: [];
-            $fixedItems = in_array($reward['kind'], ['gift_drink', 'gift_topping'], true) && ($config['mode'] ?? 'fixed') !== 'choose';
-            if ($fixedItems) {
+            $isItemGift = in_array($reward['kind'], ['gift_drink', 'gift_topping'], true);
+            $fixedItems = $isItemGift && ($config['mode'] ?? 'fixed') !== 'choose';
+            if ($isItemGift) {
                 $isDrink = $reward['kind'] === 'gift_drink';
                 $ids = (array)($config[$isDrink ? 'product_ids' : 'topping_ids'] ?? []);
                 $loaded = voucher_gift_load_items($isDrink, $ids);
-                foreach ($loaded as $item) {
-                    $items[] = $item + ['qty' => $times];
+                if ($fixedItems) {
+                    foreach ($loaded as $item) {
+                        $items[] = $item + ['qty' => $times];
+                    }
+                } elseif ($loaded) {
+                    $need = max(1, (int)$reward['qty']) * $times;
+                    $field = hms_pick_field((int)$play['play_id'], (int)$reward['id']);
+                    $picks = $_SESSION['wheel_picks'][$field] ?? [];
+                    // Chỉ có một món để chọn thì khách khỏi phải chọn.
+                    $picks = count($loaded) === 1 ? array_fill(0, $need, $loaded[0]['key']) : (is_array($picks) ? array_values($picks) : []);
+                    $done = voucher_picks_valid(['items' => $loaded], $picks, $need);
+                    $counts = $done ? array_count_values($picks) : [];
+                    foreach ($loaded as $item) {
+                        if (isset($counts[$item['key']])) {
+                            $items[] = $item + ['qty' => $counts[$item['key']], 'chosen' => true];
+                        }
+                    }
+                    $choices[] = [
+                        'field' => $field,
+                        'kind' => $reward['kind'],
+                        'need' => $need,
+                        'items' => $loaded,
+                        'selected' => $picks,
+                        'done' => $done,
+                        'name' => hms_segment_name($play),
+                    ];
                 }
                 // Món đã ngừng bán hết thì vẫn ghi phiếu để cửa hàng xử lý, không làm mất quà.
                 if ($loaded) {
@@ -717,7 +833,7 @@ function hms_quote(?int $memberId, string $guestToken, string $groupId, array $c
         }
         $remaining -= $discount;
         $quote['discount'] += $discount;
-        $quote['prizes'][] = ['template_id' => (int)$template['id'], 'discount' => $discount, 'lines' => $lines, 'items' => $items, 'gifts' => $gifts, 'name' => hms_segment_name($play)];
+        $quote['prizes'][] = ['template_id' => (int)$template['id'], 'discount' => $discount, 'lines' => $lines, 'items' => $items, 'choices' => $choices, 'gifts' => $gifts, 'name' => hms_segment_name($play)];
     }
     return $quote;
 }
@@ -729,12 +845,15 @@ function hms_segment_name(array $segment): string
     return $name !== '' ? $name : (string)$segment['label_vi'];
 }
 
-/** Ly / topping tặng kèm đơn của mọi lượt trúng, gộp theo món. */
-function hms_gift_items(array $quote): array
+/** Ly / topping tặng kèm đơn của mọi lượt trúng, gộp theo món. $withChosen = false: bỏ món khách tự chọn (đã hiện ở ô chọn quà). */
+function hms_gift_items(array $quote, bool $withChosen = true): array
 {
     $items = [];
     foreach ($quote['prizes'] as $prize) {
         foreach ($prize['items'] as $item) {
+            if (!$withChosen && !empty($item['chosen'])) {
+                continue;
+            }
             $key = $item['key'];
             if (isset($items[$key])) {
                 $items[$key]['qty'] += $item['qty'];
